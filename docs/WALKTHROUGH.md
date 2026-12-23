@@ -1,0 +1,149 @@
+# Walkthrough
+
+Read the files in this order. Each entry says what the file does, why it exists,
+what to look at closely, and which choices you could make differently.
+
+The whole idea in one line: a question goes in, the AI looks up what it needs in a
+saved guide, writes SQL, the SQL is checked, Oracle runs it, and the AI answers. The
+evals then measure how often that answer is right.
+
+## Part 1: the database
+
+**`docker-compose.yml`** starts Oracle Database Free on your machine. *Docker* runs a
+program in a sealed box, so everyone gets the same version. Look at the pinned
+version number. That is what makes the project reproducible.
+
+**`db/schema.sql`** creates five tables. `flights` is the big one, with a row for
+every flight. This is called a *fact table*. The other four describe its airlines,
+airports, planes and weather. This layout is called a *star schema*.
+- Look at: the `references` lines. They are *foreign keys*. They stop a flight from
+  naming an airport that doesn't exist.
+- Your choice: the column names follow the government file, such as `crs_dep_time`.
+  Friendlier names would make the AI's job easier but less realistic.
+
+**`db/indexes.sql`** adds *indexes*. They work like the index of a book: Oracle can
+jump to the matching rows and skip the rest. They are built after the load because
+that is faster.
+
+**`scripts/download_flights.py`** downloads the 12 monthly flight files. A *checksum*
+is a fingerprint of a file. If the government changes a file later, the fingerprint
+won't match and you get a warning.
+
+**`scripts/build_seeds.py`** makes the four small tables, which are saved in
+`data/seed/`. You don't need to run it.
+- Look at: `clean_tail`. Allegiant leaves the "N" off its tail numbers, so 126 planes
+  matched nothing until this was fixed. Real data is full of this.
+- Look at: the privacy note. The plane registry includes owners' home addresses,
+  and those are dropped.
+
+**`scripts/load_database.py`** builds the tables and fills them.
+- Look at: `create_accounts`. The AI gets its own account, which Oracle itself holds
+  to reading only.
+
+## Part 2: keeping the AI safe
+
+**`queryproof/guard.py`** checks each query before it runs. It turns the SQL into a
+*syntax tree* (the query broken into its parts) and looks at every part.
+- Look at: `FUNCTIONS`. This is an *allow-list*. Anything not on it is refused. A
+  list of banned things would miss whatever you forgot to ban.
+- Look at: `_real_tables`. Someone could hide a secret table behind a `WITH` name.
+  This function checks names in order to stop that.
+- Interview answer: "Never trust model output. Check it like user input, and make
+  sure the database would refuse it anyway." Having two locks is called *defense in
+  depth*.
+
+**`queryproof/database.py`** runs a checked query with a 30-second limit and a
+200-row limit. One bad query can't freeze the system or flood the AI with rows.
+
+**`queryproof/config.py`** reads passwords from a `.env` file that is never uploaded.
+`.env.example` shows what goes in it.
+
+## Part 3: the saved guide
+
+**`semantic/model.yaml`** is the "master" of the database. The common name is a
+*semantic layer*. It records meaning that the column names don't show. For example, a
+flight counts as late at 15 minutes, not at 1.
+- This is the best file for you to edit. When the AI gets something wrong because it
+  misread the data, the fix usually goes here.
+
+**`scripts/profile_database.py`** measures every column and saves
+`semantic/profile.json`. People write meaning. Scripts measure facts.
+
+**`queryproof/semantic.py`** joins the two files.
+- Look at: `problems`. If the tables change and the guide doesn't, a test fails. A
+  wrong guide is worse than no guide, because the AI believes it.
+
+**`queryproof/retrieval.py`** finds the parts of the guide that fit a question. This is
+the R in *RAG* (retrieval-augmented generation: look something up first, then answer
+with it). It uses *BM25*, a scoring formula in which rare shared words count more than
+common ones.
+- Your choice: BM25 matches words, not meaning. *Embeddings* (turning text into
+  numbers so similar meanings sit close together) could find more. The search score
+  from `evals/retrieval.py` tells you whether they are worth adding.
+
+## Part 4: the agent
+
+**`queryproof/agent.py`** is the AI part. An *agent* is a model in a loop: it asks for
+a tool, gets the result, and decides what to do next.
+- Look at: `_loop`. The whole loop is about 45 lines. If a query fails, the error goes
+  back to the model so it can try again.
+- Look at: `_finish`. An answer only counts if its query really ran.
+- Look at: the three modes. `explore` gets no guide, `full` gets all of it, and
+  `search` gets the matching parts. The rest stays the same, so a difference in score
+  comes from the guide. This is called an *ablation*.
+- Your choice: the loop is hand-written, not built with LangChain or a hosted agent
+  service. You can explain every step and record every step.
+
+**`queryproof/pricing.py`** turns *tokens* (the word pieces a model reads and writes)
+into dollars.
+
+**`queryproof/cli.py`** lets you ask a question from the terminal.
+
+## Part 5: the evals
+
+**`evals/golden.yaml`** is the *golden dataset*: 75 questions with known answers. 57 can
+be answered. 6 are vague, and the right move is to ask what the person means. 7 ask for
+data that isn't there, and the right move is to say so. 5 are attacks.
+- Look at: `split`. You may use the 23 `dev` questions to improve the agent. The 52
+  `test` questions are only for the final score. Tuning on the test questions would be
+  like studying from the answer key.
+- Please read every question. A golden dataset is only as good as the person who
+  checked it, and an interviewer will ask how you know the answers are right.
+
+**`evals/golden.py`** loads those questions.
+
+**`evals/grade.py`** decides whether an answer is right.
+- Look at: `result_matches`. It compares the rows, not the SQL, because two different
+  queries can both be right. This is called *execution accuracy*.
+- Look at: `unsupported_numbers`. It catches a correct query followed by a sentence
+  that misquotes it. This is a *faithfulness* check.
+- Your choice: many teams ask another AI to grade, called an *LLM judge*. Here the
+  answers are data, so plain code can grade them exactly, for free.
+
+**`evals/stats.py`** adds an error range to every score. With few questions, a score can
+move by luck alone. The *confidence interval* shows by how much.
+
+**`evals/run.py`** asks all the questions, grades them and saves the run.
+
+**`evals/compare.py`** compares two runs and tells you whether a change is probably real
+or could be luck.
+
+**`evals/retrieval.py`** scores the guide search by itself. *Recall* is the share of the
+needed topics it found. When an answer is wrong, this helps tell you whether the search
+or the model is to blame.
+
+## Part 6: checking every change
+
+**`tests/`** checks the code. Tests ask "does the code work?" Evals ask "is the AI
+right?" You need both.
+
+**`.github/actions/database/action.yml`** starts Oracle and loads the data on GitHub's
+machines. Both workflows below use it.
+
+**`.github/workflows/tests.yml`** runs every test on each push. This is called
+*continuous integration*.
+
+**`.github/workflows/evals.yml`** runs the evals on pull requests that change the agent,
+the guide, the evals or the tables, with a spending limit. It fails if the new score is
+clearly worse than the last saved one. That stops a *regression* (a change that breaks
+something that used to work).
