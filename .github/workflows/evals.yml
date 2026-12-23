@@ -1,5 +1,8 @@
-# Runs the model evals, which cost money. A pull request gets the dev questions,
-# with a low spending limit. Start any other combination by hand from the Actions tab.
+# Runs the model evals. A pull request gets the dev questions, with a low spending
+# limit. Start any other combination by hand from the Actions tab.
+#
+# If a free account runs out of requests, the job fails but keeps its answers. Start it
+# again the next day with the same choices and it carries on.
 name: Evals
 
 on:
@@ -15,12 +18,15 @@ on:
         default: '["explore", "full", "search"]'
       models:
         description: Models to compare, as a JSON list
-        default: '["claude-opus-5-6"]'
+        default: '["gemini-helium"]'
       repeat:
         description: Times to ask each question
         default: "1"
+      requests_per_minute:
+        description: Slow down to this many requests a minute
+        default: "5"
       max_cost:
-        description: Spending limit for each combination, in US dollars
+        description: Spending limit for each combination, in US dollars at paid prices
         default: "3"
 
 permissions:
@@ -28,35 +34,57 @@ permissions:
 
 jobs:
   evals:
-    # Pull requests from forks have no access to the API key.
+    # Pull requests from forks have no access to the API keys.
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     strategy:
       fail-fast: false
+      # One at a time, because all of them share one account's request limit.
+      max-parallel: 1
       matrix:
         mode: ${{ fromJSON(inputs.modes || '["search"]') }}
-        model: ${{ fromJSON(inputs.models || '["claude-opus-5-6"]') }}
+        model: ${{ fromJSON(inputs.models || '["gemini-helium"]') }}
     env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       MODE: ${{ matrix.mode }}
       MODEL: ${{ matrix.model }}
       SPLIT: ${{ inputs.split || 'dev' }}
       REPEAT: ${{ inputs.repeat || '1' }}
+      RATE: ${{ inputs.requests_per_minute || '5' }}
       MAX_COST: ${{ inputs.max_cost || '2' }}
     steps:
       - name: Check that the API key is set
-        run: test -n "$ANTHROPIC_API_KEY" || { echo "::error::Add ANTHROPIC_API_KEY under Settings, Secrets and variables, Actions."; exit 1; }
+        run: |
+          case "$MODEL" in gemini-*) name=GEMINI_API_KEY ;; *) name=ANTHROPIC_API_KEY ;; esac
+          if [ -z "${!name}" ]; then
+            echo "::error::Add $name under Settings, Secrets and variables, Actions."
+            exit 1
+          fi
       - uses: actions/checkout@v7
       - uses: ./.github/actions/database
+      - name: Get answers saved by an earlier, unfinished run
+        uses: actions/cache/restore@v6
+        with:
+          path: evals/runs/.progress
+          key: progress-${{ matrix.model }}-${{ matrix.mode }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: progress-${{ matrix.model }}-${{ matrix.mode }}-
       - name: Ask and grade the questions
         run: >-
           uv run python -m evals.run --mode "$MODE" --model "$MODEL"
-          --split "$SPLIT" --repeat "$REPEAT" --max-cost "$MAX_COST"
+          --split "$SPLIT" --repeat "$REPEAT" --requests-per-minute "$RATE"
+          --max-cost "$MAX_COST"
+      - name: Keep the answers if the run did not finish
+        if: failure()
+        uses: actions/cache/save@v6
+        with:
+          path: evals/runs/.progress
+          key: progress-${{ matrix.model }}-${{ matrix.mode }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Fail if clearly worse than the last saved run
         shell: bash
         run: |
-          new=$(git ls-files --others evals/runs)
+          new=$(git ls-files --others --exclude-standard evals/runs)
           old=$(git ls-files evals/runs | grep "_${MODEL}_${MODE}_${SPLIT}.json" | tail -1 || true)
           if [ -n "$old" ]; then
             uv run python -m evals.compare "$old" "$new" --fail-if-worse | tee -a "$GITHUB_STEP_SUMMARY"
