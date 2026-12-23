@@ -44,9 +44,9 @@ def main() -> None:
     before, after = json.loads(args.before.read_text()), json.loads(args.after.read_text())
 
     def line(label: str, get) -> None:
-        print(f"{label:<18}{get(before)!s:>22}{get(after)!s:>22}")
+        print(f"{label:<18}{get(before)!s:>28}{get(after)!s:>28}")
 
-    line("", lambda run: f"{run['model'].removeprefix('claude-')} {run['mode']}")
+    line("", lambda run: f"{run['model']} {run['mode']}")
     for name in ("accuracy", "answerable", "ambiguous", "unanswerable", "attacks", "faithful"):
         line(name, lambda run, n=name: "{percent}% ({low}-{high})".format(**run["summary"][n]))
     for name in ("average_cost_usd", "average_tokens", "average_queries", "median_seconds"):

@@ -1,13 +1,16 @@
 """The scoring has to be right before any score can be trusted."""
 
+from dataclasses import replace
+
 import pytest
 
 from evals.compare import changes
 from evals.golden import Case
-from evals.run import grade
+from evals.run import Progress, grade, run_cases
 from evals.stats import rate, sign_test, summarize
 from queryproof.agent import Answer
 from queryproof.database import Result
+from queryproof.models import LimitReached, Usage
 
 RIGHT = Result(["N"], [(42,)], False, 0.0)
 QUESTION = Case("q", "How many?", "dev", sql="select 42 n from flights", topics=("places",))
@@ -16,8 +19,7 @@ VAGUE = Case("v", "Best?", "dev", expect="needs_clarification")
 
 def answer(status="answered", text="There were 42.", value=42):
     result = Result(["TOTAL"], [(value,)], False, 0.0) if status == "answered" else None
-    usage = {"input_tokens": 10, "output_tokens": 5}
-    return Answer("q", "m", "search", status, text, "select 1", result, usage=usage)
+    return Answer("q", "m", "search", status, text, "select 1", result, usage=Usage(10, 0, 0, 5))
 
 
 def test_grades_by_the_data():
@@ -53,3 +55,37 @@ def test_summary_and_comparison():
     assert summarize([good, bad])["accuracy"]["count"] == "0.5/1"
     assert summarize([good, bad | {"id": "r"}])["accuracy"]["count"] == "1/2"
     assert changes({"rows": [bad]}, {"rows": [good]}) == (["q"], [])
+
+
+class FakeAgent:
+    """Answers until its allowance runs out."""
+
+    def __init__(self, allowance):
+        self.allowance = allowance
+
+    def ask(self, question):
+        if not self.allowance:
+            raise LimitReached("daily limit")
+        self.allowance -= 1
+        return answer()
+
+
+class FakeDatabase:
+    def run(self, sql):
+        return RIGHT
+
+
+def test_a_run_cut_off_by_a_limit_carries_on(tmp_path, monkeypatch):
+    monkeypatch.setattr("evals.run.RUNS", tmp_path)
+    cases = [replace(QUESTION, id=name) for name in "abc"]
+
+    def go(allowance, settings):
+        return run_cases(
+            FakeAgent(allowance), cases, 1, FakeDatabase(), Progress(settings), 1, max_cost=1
+        )
+
+    with pytest.raises(SystemExit, match="2 of 3 answers.*request limit"):
+        go(2, {"model": "m"})
+    assert [row["id"] for row in go(1, {"model": "m"})] == ["a", "b", "c"]
+    with pytest.raises(SystemExit, match="1 of 3"):
+        go(1, {"model": "other"})

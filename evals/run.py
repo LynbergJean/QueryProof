@@ -4,24 +4,28 @@
     python -m evals.run --mode search --split dev
     python -m evals.run --mode search --split test --repeat 3
 
-This calls the Claude API and costs money. --max-cost stops the run once it has
-spent that much. Each run is saved in evals/runs/ with its settings, so every
-score can be traced back to the code, guide and answers behind it.
+This calls a model API. Claude costs money. Gemini is free up to a daily limit, and
+its costs are shown at the paid price so that models can be compared. --max-cost stops
+the run once that much is spent. A run that stops early carries on where it left off.
+
+Each finished run is saved in evals/runs/ with its settings, so every score can be
+traced back to the code, guide and answers behind it.
 """
 
 import argparse
+import hashlib
 import json
 import subprocess
-from collections.abc import Iterable
+import threading
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
-
-import anthropic
 
 from queryproof.agent import DEFAULT_MODEL, MODES, Agent, Answer
 from queryproof.config import ROOT
 from queryproof.database import Database, Result
+from queryproof.models import LimitReached, ModelClient
 from queryproof.pricing import PRICES
 from queryproof.semantic import Guide
 
@@ -57,32 +61,85 @@ def grade(case: Case, answer: Answer, right_results: list[Result]) -> dict:
         "queries": sum(step.tool == "run_sql" for step in answer.steps),
         "failed_queries": sum(step.tool == "run_sql" and not step.ok for step in answer.steps),
         "steps": [vars(step) for step in answer.steps],
-        "usage": answer.usage,
+        "usage": asdict(answer.usage),
         "cost_usd": round(answer.cost_usd, 6),
         "seconds": round(answer.seconds, 2),
     }
 
 
-def run_cases(
-    agent: Agent, cases: Iterable[Case], database: Database, workers: int, max_cost: float
-) -> list[dict]:
-    spent = 0.0
+class Progress:
+    """Saves each answer as it arrives, so a run that is cut off can carry on later.
 
-    def one(case: Case) -> dict | None:
-        nonlocal spent
-        if spent >= max_cost:
-            return None
+    A free account may not get through every question in one day. Answers are reused
+    only by a run with the same settings, code and guide, so scores never mix versions.
+    """
+
+    def __init__(self, settings: dict):
+        name = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()[:16]
+        self.path = RUNS / ".progress" / f"{name}.jsonl"
+        self._lock = threading.Lock()
+        self.rows = {}
+        if self.path.exists():
+            for line in self.path.read_text().splitlines():
+                row = json.loads(line)
+                self.rows[row["id"], row["attempt"]] = row
+
+    def add(self, row: dict) -> None:
+        with self._lock:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.open("a") as file:
+                file.write(json.dumps(row, default=str) + "\n")
+            self.rows[row["id"], row["attempt"]] = row
+
+    def spent(self) -> float:
+        with self._lock:
+            return sum(row["cost_usd"] for row in self.rows.values())
+
+
+def run_cases(
+    agent: Agent, cases: list[Case], repeat: int, database: Database, progress: Progress,
+    workers: int, max_cost: float,
+) -> list[dict]:
+    todo = [
+        (case, attempt)
+        for attempt in range(repeat) for case in cases
+        if (case.id, attempt) not in progress.rows
+    ]
+    total = len(cases) * repeat
+    if len(todo) < total:
+        print(f"Carrying on: {total - len(todo)} of {total} answers were already saved.")
+    stop: list[str] = []
+
+    def one(job: tuple[Case, int]) -> None:
+        case, attempt = job
+        if progress.spent() >= max_cost:
+            stop.append(f"the spending limit of ${max_cost:.2f} was reached")
+        if stop:
+            return
         right = [database.run(sql) for sql in case.right_queries]
-        row = grade(case, agent.ask(case.question), right)
-        spent += row["cost_usd"]
-        print(f"  {'pass' if row['correct'] else 'FAIL'}  {case.id}  ${spent:.2f} so far")
-        return row
+        try:
+            answer = agent.ask(case.question)
+        except LimitReached as error:
+            stop.append(f"the account's request limit was reached ({error})")
+            return
+        row = grade(case, answer, right) | {"attempt": attempt}
+        progress.add(row)
+        print(f"  {'pass' if row['correct'] else 'FAIL'}  {case.id}")
 
     with ThreadPoolExecutor(workers) as pool:
-        rows = list(pool.map(one, cases))
-    if None in rows:
-        raise SystemExit(f"Stopped after spending ${spent:.2f}. The run is incomplete and not saved.")
-    return rows
+        list(pool.map(one, todo))
+    if len(progress.rows) < total:
+        raise SystemExit(
+            f"Stopped with {len(progress.rows)} of {total} answers, because {stop[0]}. "
+            "They are saved. Run the same command again to carry on."
+        )
+    return [progress.rows[case.id, attempt] for attempt in range(repeat) for case in cases]
+
+
+def code_fingerprint() -> str:
+    """Changes when the agent, the questions or the grading change, committed or not."""
+    files = sorted([*(ROOT / "queryproof").glob("*.py"), *(ROOT / "evals").glob("*.*")])
+    return hashlib.sha256(b"".join(file.read_bytes() for file in files)).hexdigest()
 
 
 def code_version() -> str:
@@ -103,6 +160,10 @@ def main() -> None:
     parser.add_argument("--only", nargs="+", metavar="ID", help="run just these questions")
     parser.add_argument("--repeat", type=int, default=1, help="ask each question this many times")
     parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument(
+        "--requests-per-minute", type=float, metavar="N",
+        help="slow down to this many requests a minute, for accounts with a low limit",
+    )
     parser.add_argument("--max-cost", type=float, default=5.0, help="US dollars")
     parser.add_argument("--min-accuracy", type=float, default=0, help="fail below this percentage")
     args = parser.parse_args()
@@ -111,31 +172,37 @@ def main() -> None:
     if not cases:
         raise SystemExit("No questions match.")
     database, guide = Database(args.workers), Guide()
-    agent = Agent(
-        database, guide, client=anthropic.Anthropic(max_retries=5),
-        model=args.model, mode=args.mode, effort=args.effort,
-    )
-    started = datetime.now(UTC)
-    rows = run_cases(agent, cases * args.repeat, database, args.workers, args.max_cost)
-    run = {
-        "started": started.isoformat(timespec="seconds"),
+    model = ModelClient(args.model, args.requests_per_minute)
+    agent = Agent(database, guide, model, mode=args.mode, effort=args.effort)
+    settings = {
         "model": args.model,
         "mode": args.mode,
         "effort": args.effort,
         "split": args.split,
         "repeat": args.repeat,
-        "code_version": code_version(),
         "guide_version": guide.version,
         "flights_loaded": database.run("select count(*) from flights").rows[0][0],
+    }
+    questions = [case.id for case in cases]
+    progress = Progress(settings | {"questions": questions, "code": code_fingerprint()})
+    rows = run_cases(
+        agent, cases, args.repeat, database, progress, args.workers, args.max_cost
+    )
+    finished = datetime.now(UTC)
+    run = {
+        "finished": finished.isoformat(timespec="seconds"),
+        "code_version": code_version(),
+        **settings,
         "summary": summarize(rows),
         "rows": rows,
     }
     print(json.dumps(run["summary"], indent=2))
     if not args.only:
         RUNS.mkdir(exist_ok=True)
-        path = RUNS / f"{started:%Y%m%d-%H%M%S}_{args.model}_{args.mode}_{args.split}.json"
+        path = RUNS / f"{finished:%Y%m%d-%H%M%S}_{args.model}_{args.mode}_{args.split}.json"
         path.write_text(json.dumps(run, indent=1, default=str) + "\n")
         print(f"Saved {path.relative_to(ROOT)}")
+    progress.path.unlink()
     if run["summary"]["accuracy"]["percent"] < args.min_accuracy:
         raise SystemExit(f"Accuracy is below the required {args.min_accuracy}%.")
 
