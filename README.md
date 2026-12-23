@@ -54,6 +54,17 @@ To browse the tables in SQL Developer, create a connection with host `localhost`
 `1521`, service name `FREEPDB1`, user `QUERYPROOF_READER` and the password from `.env`.
 Then open the tables under Other Users, QUERYPROOF.
 
+### If setup fails on a Mac
+
+- **`No module named 'queryproof'`:** macOS may have marked `.venv` as hidden, and Python
+  skips hidden path files. Run `chflags -R nohidden .venv`.
+- **`docker-credential-desktop: executable file not found`:** this setting is left over
+  from Docker Desktop. Remove the `"credsStore": "desktop"` line from
+  `~/.docker/config.json`.
+- **`docker compose` is not a command, with Colima and Homebrew:** add
+  `"cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]` to
+  `~/.docker/config.json`.
+
 ## Run the evals
 
 ```sh
