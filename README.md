@@ -44,7 +44,10 @@ uv run python scripts/load_database.py      # a few minutes
 uv run pytest
 ```
 
-To ask questions, set `ANTHROPIC_API_KEY` in `.env`. Each question calls a paid API.
+To ask questions, get a [Gemini API key](https://aistudio.google.com/apikey) and set
+`GEMINI_API_KEY` in `.env`. Gemini has a free tier, and Google may use what you send on it
+to improve its products. Claude models work too, with a paid `ANTHROPIC_API_KEY` and
+`--model claude-opus-5-6`.
 
 ```sh
 uv run queryproof "Which airline cancelled the most flights?"
@@ -71,8 +74,12 @@ Then open the tables under Other Users, QUERYPROOF.
 uv run python -m evals.retrieval                  # free
 uv run python -m evals.run --mode explore         # no guide: the baseline
 uv run python -m evals.run --mode search          # with the guide
+uv run python -m evals.run --requests-per-minute 5   # for a free account
 uv run python -m evals.compare evals/runs/BEFORE.json evals/runs/AFTER.json
 ```
+
+If the free daily limit runs out partway, the answers so far are kept. Run the same command
+the next day and it carries on.
 
 [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) explains every file in plain English.
 

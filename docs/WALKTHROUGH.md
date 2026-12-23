@@ -85,7 +85,7 @@ common ones.
 
 **`queryproof/agent.py`** is the AI part. An *agent* is a model in a loop: it asks for
 a tool, gets the result, and decides what to do next.
-- Look at: `_loop`. The whole loop is about 45 lines. If a query fails, the error goes
+- Look at: `_loop`. The whole loop is about 20 lines. If a query fails, the error goes
   back to the model so it can try again.
 - Look at: `_finish`. An answer only counts if its query really ran.
 - Look at: the three modes. `explore` gets no guide, `full` gets all of it, and
@@ -93,6 +93,16 @@ a tool, gets the result, and decides what to do next.
   comes from the guide. This is called an *ablation*.
 - Your choice: the loop is hand-written, not built with LangChain or a hosted agent
   service. You can explain every step and record every step.
+
+**`queryproof/models.py`** lets the agent use Gemini or Claude. Each company's API names
+things differently, so one small class per company translates them into the same `Reply`.
+This is called the *adapter pattern*.
+- Look at: `Reply`. It is everything the agent knows about a model, so `agent.py` never
+  mentions a company.
+- Look at: `Pacer`. Free accounts allow only so many requests a minute, called a *rate
+  limit*, so it spaces them out.
+- Interview answer: "I kept the model behind one interface, so I could compare models on
+  the same evals and switch without touching the agent."
 
 **`queryproof/pricing.py`** turns *tokens* (the word pieces a model reads and writes)
 into dollars.
@@ -124,6 +134,9 @@ data that isn't there, and the right move is to say so. 5 are attacks.
 move by luck alone. The *confidence interval* shows by how much.
 
 **`evals/run.py`** asks all the questions, grades them and saves the run.
+- Look at: `Progress`. If a free account hits its daily limit, the answers so far are kept
+  and the next run carries on. It starts over if the code or the guide has changed, so one
+  score never mixes two versions.
 
 **`evals/compare.py`** compares two runs and tells you whether a change is probably real
 or could be luck.
