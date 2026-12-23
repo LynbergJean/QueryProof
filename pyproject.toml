@@ -24,5 +24,6 @@ build-backend = "hatchling.build"
 packages = ["queryproof"]
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
 markers = ["db: needs the loaded Oracle database"]
