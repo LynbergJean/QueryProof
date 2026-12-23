@@ -1,0 +1,70 @@
+# Runs the model evals, which cost money. A pull request gets the dev questions,
+# with a low spending limit. Start any other combination by hand from the Actions tab.
+name: Evals
+
+on:
+  pull_request:
+    paths: ["queryproof/**", "semantic/**", "evals/**", "db/**"]
+  workflow_dispatch:
+    inputs:
+      split:
+        type: choice
+        options: [dev, test, all]
+      modes:
+        description: Modes to compare, as a JSON list
+        default: '["explore", "full", "search"]'
+      models:
+        description: Models to compare, as a JSON list
+        default: '["claude-opus-5-6"]'
+      repeat:
+        description: Times to ask each question
+        default: "1"
+      max_cost:
+        description: Spending limit for each combination, in US dollars
+        default: "3"
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    # Pull requests from forks have no access to the API key.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(inputs.modes || '["search"]') }}
+        model: ${{ fromJSON(inputs.models || '["claude-opus-5-6"]') }}
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      MODE: ${{ matrix.mode }}
+      MODEL: ${{ matrix.model }}
+      SPLIT: ${{ inputs.split || 'dev' }}
+      REPEAT: ${{ inputs.repeat || '1' }}
+      MAX_COST: ${{ inputs.max_cost || '2' }}
+    steps:
+      - name: Check that the API key is set
+        run: test -n "$ANTHROPIC_API_KEY" || { echo "::error::Add ANTHROPIC_API_KEY under Settings, Secrets and variables, Actions."; exit 1; }
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/database
+      - name: Ask and grade the questions
+        run: >-
+          uv run python -m evals.run --mode "$MODE" --model "$MODEL"
+          --split "$SPLIT" --repeat "$REPEAT" --max-cost "$MAX_COST"
+      - name: Fail if clearly worse than the last saved run
+        run: |
+          new=$(git ls-files --others evals/runs)
+          old=$(git ls-files evals/runs | grep "_${MODEL}_${MODE}_${SPLIT}.json" | tail -1 || true)
+          if [ -n "$old" ]; then
+            uv run python -m evals.compare "$old" "$new" --fail-if-worse | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No saved run to compare with yet." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: run-${{ matrix.model }}-${{ matrix.mode }}
+          path: evals/runs/
+          if-no-files-found: ignore
