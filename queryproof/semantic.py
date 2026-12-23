@@ -4,6 +4,7 @@ It joins two files: semantic/model.yaml holds meaning, written by a person, and
 semantic/profile.json holds measurements, written by a script.
 """
 
+import hashlib
 import json
 from dataclasses import dataclass
 from functools import cached_property
@@ -99,6 +100,11 @@ class Guide:
     @cached_property
     def full_text(self) -> str:
         return "\n\n".join([self.summary, *(topic.render() for topic in self.topics)])
+
+    @cached_property
+    def version(self) -> str:
+        """Changes whenever the guide does, so a score can be tied to its guide."""
+        return hashlib.sha256(self.full_text.encode()).hexdigest()[:12]
 
     def problems(self, schema: dict[str, dict[str, str]]) -> list[str]:
         """List every way the guide disagrees with the real database.
