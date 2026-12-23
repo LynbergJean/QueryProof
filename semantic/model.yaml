@@ -1,0 +1,159 @@
+# The meaning of the database, written by a person. This is the "master" the AI
+# reads instead of exploring the database again for every question.
+#
+#   overview, tables, joins   always given to the AI, so they stay short
+#   topics                    details, looked up only when a question needs them
+#
+# Facts a machine can measure (types, ranges, common values) are kept out of this
+# file. scripts/profile_database.py measures them and saves semantic/profile.json.
+
+overview: >-
+  US domestic airline flights scheduled in 2025, as reported to the US Bureau of
+  Transportation Statistics by the 14 airlines in the data. One year only. No fares,
+  passenger numbers, bookings, revenue, crew, gates or international flights.
+
+tables:
+  flights: One row per scheduled flight, including cancelled and diverted ones.
+  airlines: One row per airline that operates flights.
+  airports: One row per airport, with its city, state and position.
+  aircraft: One row per individual plane, from the FAA registry.
+  airport_weather: One row per airport per day. 37 smaller airports have no weather.
+
+joins:
+  - flights.carrier_code = airlines.carrier_code
+  - flights.origin = airports.airport_code
+  - flights.dest = airports.airport_code
+  - flights.tail_number = aircraft.tail_number (left join; some flights have no tail number)
+  - airport_weather.airport_code = flights.origin or flights.dest, and
+    airport_weather.weather_date = flights.flight_date (left join)
+
+topics:
+  flight_identity:
+    title: Counting and identifying flights
+    columns: [flights.flight_id, flights.flight_number, flights.flight_date, flights.distance]
+    also_called: [number of flights, how many flights, busiest, traffic, volume, route, trips, longest, shortest, miles, day, week, weekday, month]
+    text: >-
+      Count rows to count scheduled flights. Add cancelled = 0 for flights that
+      departed, called "operated" flights. A flight_number is reused every day and by
+      several airlines, so it does not identify one flight. distance is in miles. A
+      route has a direction: ORD to LAX and LAX to ORD are different routes unless
+      the question says "between". flight_date is the scheduled departure date where
+      the flight leaves, with no time of day. Use to_char(flight_date, 'DY') for the
+      day of the week: MON, TUE, WED, THU, FRI, SAT, SUN.
+
+  airlines_and_brands:
+    title: Airlines and the brands they fly for
+    columns: [flights.carrier_code, airlines.airline_name]
+    also_called: [carrier, American, Delta, United, Southwest, Alaska, JetBlue, Spirit, Frontier, Allegiant, Hawaiian, SkyWest, Envoy, PSA, Republic, regional, operator]
+    text: >-
+      carrier_code is the airline that operated the flight, not the brand on the
+      ticket. SkyWest (OO), Envoy (MQ), PSA (OH) and Republic (YX) fly regional
+      flights sold as American, Delta, United or Alaska. The data does not say which
+      brand sold a flight, so "Delta flights" means flights Delta operated itself
+      (DL). Say so when it matters. Codes that are easy to confuse: AS is Alaska, AA
+      is American, B6 is JetBlue, WN is Southwest, NK is Spirit, F9 is Frontier, G4
+      is Allegiant, HA is Hawaiian.
+
+  punctuality:
+    title: Late, on-time and average delay
+    columns: [flights.dep_delay, flights.arr_delay]
+    also_called: [on time, punctual, reliable, late, delayed, delay rate, early, ahead of schedule, worst delays, minutes late]
+    text: >-
+      The US government counts a flight as late when it is 15 or more minutes behind
+      schedule: arr_delay >= 15. Unless the question says departure, use arrival.
+      arr_delay and dep_delay are minutes, and negative means early. Averages include
+      the negative values. arr_delay is empty for cancelled and diverted flights.
+      On-time rate is the share of all scheduled flights that arrived less than 15
+      minutes late, so cancelled and diverted flights count as not on time:
+      100 * sum(case when arr_delay < 15 then 1 else 0 end) / count(*).
+      Late rate, or delay rate, is the share of flights that arrived:
+      100 * sum(case when arr_delay >= 15 then 1 else 0 end) / count(arr_delay).
+      The two do not add up to 100.
+
+  cancellations:
+    title: Cancelled and diverted flights
+    columns: [flights.cancelled, flights.cancellation_code, flights.diverted]
+    also_called: [cancellation rate, cancel reason, called off, diversion, completed, landed somewhere else]
+    text: >-
+      cancelled and diverted are 1 or 0. Cancellation rate is
+      100 * sum(cancelled) / count(*). cancellation_code gives the reason: A is the
+      airline, B is weather, C is the national air system, D is security. It is empty
+      for flights that were not cancelled. A completed flight has cancelled = 0 and
+      diverted = 0. About 4,300 cancelled flights still have a dep_delay, usually
+      because they left the gate and came back. Add cancelled = 0 when averaging dep_delay.
+
+  delay_causes:
+    title: What caused a delay
+    columns: [flights.carrier_delay, flights.weather_delay, flights.nas_delay, flights.security_delay, flights.late_aircraft_delay]
+    also_called: [reason, cause, blame, fault, knock-on, air traffic control, main cause of delays]
+    text: >-
+      Five columns split the minutes of an arrival delay by cause. They are filled in
+      only when arr_delay >= 15, and together they equal arr_delay. carrier_delay is
+      the airline's own fault. nas_delay is the national air system, such as air
+      traffic control and most ordinary bad weather. weather_delay is extreme weather
+      only, so it understates weather. late_aircraft_delay means the same plane
+      arrived late from its previous flight. To compare causes, sum the minutes.
+
+  clock_times:
+    title: Times of day
+    columns: [flights.crs_dep_time, flights.dep_time, flights.crs_arr_time, flights.arr_time]
+    also_called: [morning, afternoon, evening, night, hour, scheduled time, red-eye, before noon, after]
+    text: >-
+      Clock times are whole numbers written as hours and minutes: 1435 is 2:35 pm and
+      5 is 12:05 am. Get the hour with mod(trunc(crs_dep_time / 100), 24), because
+      midnight can appear as 2400. Never subtract two of them to get minutes. Each is
+      local time at its own airport, so departure and arrival can be in different time
+      zones. crs means scheduled. Use the scheduled time to group flights by time of
+      day, because cancelled flights have no actual time.
+
+  durations:
+    title: How long flights and taxiing take
+    columns: [flights.crs_elapsed_time, flights.actual_elapsed_time, flights.air_time, flights.taxi_out, flights.taxi_in]
+    also_called: [duration, flight time, length of flight, gate to gate, block time, taxi, runway, waiting, speed]
+    text: >-
+      All are minutes, and the actual ones are empty for cancelled and diverted
+      flights. actual_elapsed_time is gate to gate and equals
+      taxi_out + air_time + taxi_in. crs_elapsed_time is the scheduled gate-to-gate
+      time. taxi_out is from leaving the gate to takeoff, at the origin airport.
+      taxi_in is from landing to the gate, at the destination airport.
+
+  places:
+    title: Airports, cities and states
+    columns: [airports.airport_code, airports.airport_name, airports.city, airports.state_code, airports.state_name, airports.latitude, airports.longitude, airports.elevation_ft]
+    also_called: [O'Hare, Midway, Heathrow, JFK, LaGuardia, Newark, location, where, highest, elevation, altitude]
+    text: >-
+      airport_code is the three-letter code, such as ORD. Some cities have more than
+      one airport: Chicago is ORD and MDW, New York is JFK and LGA, Houston is IAH and
+      HOU, Washington is DCA and IAD, Phoenix is PHX and AZA. Newark (EWR) has its own
+      city. Different places share names: Portland, Columbus, Rochester, Albany,
+      Springfield, Columbia, Fayetteville and Lafayette each exist in more than one
+      state, so filter on state_code too. Some city values list several cities, such
+      as Dallas/Fort Worth, so check for them with like. State TT covers Pacific
+      territories such as Guam.
+
+  planes:
+    title: Aircraft makers, models and age
+    columns: [flights.tail_number, aircraft.tail_number, aircraft.manufacturer, aircraft.model, aircraft.year_built, aircraft.engine_count, aircraft.seat_count, aircraft.in_faa_registry]
+    also_called: [Boeing, Airbus, Embraer, Bombardier, '737', MAX, A320, jet, fleet, oldest, newest, age, plane, seats, tail]
+    text: >-
+      The registry spells each maker several ways. Group them like this. Airbus is
+      manufacturer like 'AIRBUS%' or like 'C SERIES%'. Embraer is like 'EMBRAER%',
+      like 'EMPRESA BRASILEIRA%' or like 'YABORA%'. Boeing is BOEING. Bombardier is
+      like 'BOMBARDIER%'. Models are written like 737-823 or A321-231. The first digit
+      after 737- gives the generation: 737-7H4 is a 737-700 and 737-8 or 737-9, with
+      nothing after it, is a 737 MAX. Age in 2025 is 2025 - year_built, and year_built
+      is empty for some planes. seat_count is the most seats the type is certified
+      for, not the seats an airline fitted, and is not a passenger count. When
+      in_faa_registry is 0, nothing but the tail number is known.
+
+  weather:
+    title: Daily weather at airports
+    columns: [airport_weather.airport_code, airport_weather.weather_date, airport_weather.station_id, airport_weather.precip_mm, airport_weather.snowfall_mm, airport_weather.snow_depth_mm, airport_weather.temp_max_c, airport_weather.temp_min_c, airport_weather.avg_wind_mps]
+    also_called: [rain, rainy, wet, snow, snowy, storm, hot, cold, freezing, wind, windy, temperature, inches, Fahrenheit]
+    text: >-
+      Metric units: millimetres, degrees Celsius, metres per second. One inch is 25.4
+      mm. Fahrenheit is Celsius * 9 / 5 + 32. A rainy day has precip_mm > 0 and a
+      snowy day has snowfall_mm > 0. precip_mm includes melted snow. Empty means not
+      measured, not zero, and about a third of days have no snowfall reading. Weather
+      is for the whole day, so it cannot show conditions at the time of one flight.
+      Join on the origin for departures and on the destination for arrivals.

@@ -1,0 +1,469 @@
+{
+ "aircraft": {
+  "rows": 6133,
+  "columns": {
+   "tail_number": {
+    "type": "VARCHAR2(6)",
+    "empty_percent": 0.0,
+    "distinct": 6133,
+    "min": "N101DQ",
+    "max": "NTCR2"
+   },
+   "manufacturer": {
+    "type": "VARCHAR2(30)",
+    "empty_percent": 2.2,
+    "distinct": 16,
+    "values": [
+     "AIRBUS",
+     "AIRBUS CANADA LP",
+     "AIRBUS CANADA LTD PTNRSP",
+     "AIRBUS INDUSTRIE",
+     "AIRBUS S A S",
+     "AIRBUS SAS",
+     "BOEING",
+     "BOMBARDIER INC",
+     "C SERIES AIRCRAFT LTD PTNRSP",
+     "CIRRUS DESIGN CORP",
+     "EMBRAER",
+     "EMBRAER S A",
+     "EMBRAER-EMPRESA BRASILEIRA DE",
+     "EMPRESA BRASILEIRA DE AERO S A",
+     "SMITH",
+     "YABORA INDUSTRIA AERONAUTICA S"
+    ]
+   },
+   "model": {
+    "type": "VARCHAR2(20)",
+    "empty_percent": 2.2,
+    "distinct": 99,
+    "min": "717-200",
+    "max": "SR20"
+   },
+   "year_built": {
+    "type": "NUMBER",
+    "empty_percent": 4.96,
+    "distinct": 37,
+    "min": 1975,
+    "max": 2025
+   },
+   "engine_count": {
+    "type": "NUMBER",
+    "empty_percent": 2.2,
+    "distinct": 3,
+    "values": [
+     1,
+     2,
+     3
+    ]
+   },
+   "seat_count": {
+    "type": "NUMBER",
+    "empty_percent": 2.2,
+    "distinct": 47,
+    "min": 4,
+    "max": 563
+   },
+   "in_faa_registry": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 2,
+    "values": [
+     0,
+     1
+    ]
+   }
+  }
+ },
+ "airlines": {
+  "rows": 14,
+  "columns": {
+   "carrier_code": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 14,
+    "values": [
+     "AA",
+     "AS",
+     "B6",
+     "DL",
+     "F9",
+     "G4",
+     "HA",
+     "MQ",
+     "NK",
+     "OH",
+     "OO",
+     "UA",
+     "WN",
+     "YX"
+    ]
+   },
+   "airline_name": {
+    "type": "VARCHAR2(100)",
+    "empty_percent": 0.0,
+    "distinct": 14,
+    "values": [
+     "Alaska Airlines Inc.",
+     "Allegiant Air",
+     "American Airlines Inc.",
+     "Delta Air Lines Inc.",
+     "Envoy Air",
+     "Frontier Airlines Inc.",
+     "Hawaiian Airlines Inc.",
+     "JetBlue Airways",
+     "PSA Airlines Inc.",
+     "Republic Airline",
+     "SkyWest Airlines Inc.",
+     "Southwest Airlines Co.",
+     "Spirit Air Lines",
+     "United Air Lines Inc."
+    ]
+   }
+  }
+ },
+ "airports": {
+  "rows": 352,
+  "columns": {
+   "airport_code": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 352,
+    "min": "ABE",
+    "max": "YUM"
+   },
+   "airport_name": {
+    "type": "VARCHAR2(120)",
+    "empty_percent": 0.0,
+    "distinct": 352,
+    "min": "Aberdeen Regional Airport",
+    "max": "Yuma International Airport / Marine Corps Air Station Yuma"
+   },
+   "city": {
+    "type": "VARCHAR2(80)",
+    "empty_percent": 0.0,
+    "distinct": 338,
+    "min": "Aberdeen",
+    "max": "Yuma"
+   },
+   "state_code": {
+    "type": "VARCHAR2(2)",
+    "empty_percent": 0.0,
+    "distinct": 52,
+    "min": "AK",
+    "max": "WY"
+   },
+   "state_name": {
+    "type": "VARCHAR2(50)",
+    "empty_percent": 0.0,
+    "distinct": 52,
+    "min": "Alabama",
+    "max": "Wyoming"
+   },
+   "latitude": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 352,
+    "min": -14.331,
+    "max": 71.285402
+   },
+   "longitude": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 352,
+    "min": -176.642783,
+    "max": 145.728848
+   },
+   "elevation_ft": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 309,
+    "min": 3,
+    "max": 7820
+   }
+  }
+ },
+ "airport_weather": {
+  "rows": 114732,
+  "columns": {
+   "airport_code": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 315,
+    "min": "ABE",
+    "max": "YUM"
+   },
+   "weather_date": {
+    "type": "DATE",
+    "empty_percent": 0.0,
+    "distinct": 365,
+    "min": "2025-01-01",
+    "max": "2025-12-31"
+   },
+   "station_id": {
+    "type": "VARCHAR2(11)",
+    "empty_percent": 0.0,
+    "distinct": 313,
+    "min": "AQW00061705",
+    "max": "VQW00011640"
+   },
+   "precip_mm": {
+    "type": "NUMBER",
+    "empty_percent": 0.36,
+    "distinct": 514,
+    "min": 0,
+    "max": 350.3
+   },
+   "snowfall_mm": {
+    "type": "NUMBER",
+    "empty_percent": 31.64,
+    "distinct": 108,
+    "min": 0,
+    "max": 615
+   },
+   "snow_depth_mm": {
+    "type": "NUMBER",
+    "empty_percent": 36.16,
+    "distinct": 58,
+    "min": 0,
+    "max": 1270
+   },
+   "temp_max_c": {
+    "type": "NUMBER",
+    "empty_percent": 0.2,
+    "distinct": 512,
+    "min": -40.6,
+    "max": 48.3
+   },
+   "temp_min_c": {
+    "type": "NUMBER",
+    "empty_percent": 0.2,
+    "distinct": 470,
+    "min": -44.4,
+    "max": 35
+   },
+   "avg_wind_mps": {
+    "type": "NUMBER",
+    "empty_percent": 4.93,
+    "distinct": 148,
+    "min": 0,
+    "max": 44.3
+   }
+  }
+ },
+ "flights": {
+  "rows": 7001619,
+  "columns": {
+   "flight_id": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 7001619,
+    "min": 1,
+    "max": 7001619
+   },
+   "flight_date": {
+    "type": "DATE",
+    "empty_percent": 0.0,
+    "distinct": 365,
+    "min": "2025-01-01",
+    "max": "2025-12-31"
+   },
+   "carrier_code": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 14,
+    "values": [
+     "AA",
+     "AS",
+     "B6",
+     "DL",
+     "F9",
+     "G4",
+     "HA",
+     "MQ",
+     "NK",
+     "OH",
+     "OO",
+     "UA",
+     "WN",
+     "YX"
+    ]
+   },
+   "flight_number": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 6707,
+    "min": 1,
+    "max": 9914
+   },
+   "tail_number": {
+    "type": "VARCHAR2(6)",
+    "empty_percent": 0.18,
+    "distinct": 6133,
+    "min": "N101DQ",
+    "max": "NTCR2"
+   },
+   "origin": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 352,
+    "min": "ABE",
+    "max": "YUM"
+   },
+   "dest": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 352,
+    "min": "ABE",
+    "max": "YUM"
+   },
+   "crs_dep_time": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1359,
+    "min": 1,
+    "max": 2400
+   },
+   "dep_time": {
+    "type": "NUMBER",
+    "empty_percent": 1.4,
+    "distinct": 1440,
+    "min": 1,
+    "max": 2400
+   },
+   "dep_delay": {
+    "type": "NUMBER",
+    "empty_percent": 1.41,
+    "distinct": 1895,
+    "min": -115,
+    "max": 4352
+   },
+   "taxi_out": {
+    "type": "NUMBER",
+    "empty_percent": 1.46,
+    "distinct": 200,
+    "min": 1,
+    "max": 1274
+   },
+   "taxi_in": {
+    "type": "NUMBER",
+    "empty_percent": 1.49,
+    "distinct": 241,
+    "min": 1,
+    "max": 1318
+   },
+   "crs_arr_time": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1430,
+    "min": 1,
+    "max": 2400
+   },
+   "arr_time": {
+    "type": "NUMBER",
+    "empty_percent": 1.49,
+    "distinct": 1440,
+    "min": 1,
+    "max": 2400
+   },
+   "arr_delay": {
+    "type": "NUMBER",
+    "empty_percent": 1.74,
+    "distinct": 1925,
+    "min": -128,
+    "max": 4336
+   },
+   "cancelled": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 2,
+    "values": [
+     0,
+     1
+    ]
+   },
+   "cancellation_code": {
+    "type": "VARCHAR2(1)",
+    "empty_percent": 98.53,
+    "distinct": 4,
+    "values": [
+     "A",
+     "B",
+     "C",
+     "D"
+    ]
+   },
+   "diverted": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 2,
+    "values": [
+     0,
+     1
+    ]
+   },
+   "crs_elapsed_time": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 617,
+    "min": -99,
+    "max": 1510
+   },
+   "actual_elapsed_time": {
+    "type": "NUMBER",
+    "empty_percent": 1.74,
+    "distinct": 724,
+    "min": 15,
+    "max": 965
+   },
+   "air_time": {
+    "type": "NUMBER",
+    "empty_percent": 1.74,
+    "distinct": 684,
+    "min": 7,
+    "max": 953
+   },
+   "distance": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1695,
+    "min": 31,
+    "max": 5095
+   },
+   "carrier_delay": {
+    "type": "NUMBER",
+    "empty_percent": 78.08,
+    "distinct": 1704,
+    "min": 0,
+    "max": 4336
+   },
+   "weather_delay": {
+    "type": "NUMBER",
+    "empty_percent": 78.08,
+    "distinct": 1141,
+    "min": 0,
+    "max": 2394
+   },
+   "nas_delay": {
+    "type": "NUMBER",
+    "empty_percent": 78.08,
+    "distinct": 914,
+    "min": 0,
+    "max": 1706
+   },
+   "security_delay": {
+    "type": "NUMBER",
+    "empty_percent": 78.08,
+    "distinct": 218,
+    "min": 0,
+    "max": 990
+   },
+   "late_aircraft_delay": {
+    "type": "NUMBER",
+    "empty_percent": 78.08,
+    "distinct": 1328,
+    "min": 0,
+    "max": 2425
+   }
+  }
+ }
+}
