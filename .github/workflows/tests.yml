@@ -1,0 +1,19 @@
+# Runs on every push. Free: nothing here calls an AI model.
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/database
+      - name: Run every test, including the golden queries
+        run: uv run pytest -q
+      - name: Score the guide search
+        run: uv run python -m evals.retrieval --min-recall 90
