@@ -1,0 +1,25 @@
+[project]
+name = "queryproof"
+version = "0.1.0"
+description = "A text-to-SQL agent for Oracle, with the evals to prove it works"
+requires-python = ">=3.11"
+dependencies = [
+  "anthropic>=2.25",
+  "oracledb>=26.2",
+  "pyyaml>=6",
+  "sqlglot>=30",
+]
+
+[dependency-groups]
+dev = ["pytest>=9"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["queryproof"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["db: needs the loaded Oracle database"]
