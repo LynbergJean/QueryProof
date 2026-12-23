@@ -54,6 +54,7 @@ jobs:
           uv run python -m evals.run --mode "$MODE" --model "$MODEL"
           --split "$SPLIT" --repeat "$REPEAT" --max-cost "$MAX_COST"
       - name: Fail if clearly worse than the last saved run
+        shell: bash
         run: |
           new=$(git ls-files --others evals/runs)
           old=$(git ls-files evals/runs | grep "_${MODEL}_${MODE}_${SPLIT}.json" | tail -1 || true)
