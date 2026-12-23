@@ -12,23 +12,21 @@ same, so comparing modes shows what the guide is worth:
   search    a short summary, plus only the topics that match the question
 """
 
-import json
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
-import anthropic
-
 from .database import Database, QueryFailed, Result
 from .guard import UnsafeQuery
+from .models import Conversation, ModelClient, Reply, ToolCall, ToolResult, Usage
 from .pricing import cost
 from .retrieval import Retriever
 from .semantic import Guide
 
 Mode = Literal["explore", "full", "search"]
 MODES: tuple[Mode, ...] = ("explore", "full", "search")
-DEFAULT_MODEL = "claude-opus-5-6"
+DEFAULT_MODEL = "gemini-helium"
 MAX_TURNS = 12
 # The model sees this many rows. A person can still see every row returned.
 ROWS_SHOWN = 50
@@ -72,8 +70,7 @@ def _tool(name: str, description: str, argument: str, meaning: str) -> dict:
     return {
         "name": name,
         "description": description,
-        "strict": True,
-        "input_schema": {
+        "parameters": {
             "type": "object",
             "properties": {argument: {"type": "string", "description": meaning}},
             "required": [argument],
@@ -86,8 +83,7 @@ RUN_SQL = _tool("run_sql", "Run one read-only Oracle SELECT.", "query", "The SQL
 LIST_TABLES = {
     "name": "list_tables",
     "description": "List the tables in the database.",
-    "strict": True,
-    "input_schema": {
+    "parameters": {
         "type": "object", "properties": {}, "required": [], "additionalProperties": False
     },
 }
@@ -123,12 +119,9 @@ class Answer:
     result: Result | None = None
     steps: list[Step] = field(default_factory=list)
     topics: list[str] = field(default_factory=list)
-    usage: dict[str, int] = field(default_factory=dict)
+    usage: Usage = Usage()
     cost_usd: float = 0.0
     seconds: float = 0.0
-
-    def to_dict(self) -> dict:
-        return asdict(self)
 
 
 def show(result: Result) -> str:
@@ -155,14 +148,12 @@ class Agent:
         self,
         database: Database,
         guide: Guide,
-        client: anthropic.Anthropic | None = None,
-        model: str = DEFAULT_MODEL,
+        model: ModelClient,
         mode: Mode = "search",
         effort: str = "medium",
     ):
         self.database = database
         self.guide = guide
-        self.client = client or anthropic.Anthropic()
         self.model = model
         self.mode = mode
         self.effort = effort
@@ -179,65 +170,46 @@ class Agent:
 
     def ask(self, question: str) -> Answer:
         started = time.perf_counter()
-        answer = Answer(question, self.model, self.mode, status="failed", text="")
-        answer.usage = dict.fromkeys(
-            ("input_tokens", "output_tokens", "cache_read_input_tokens",
-             "cache_creation_input_tokens"), 0,
-        )
+        answer = Answer(question, self.model.model, self.mode, status="failed", text="")
         prompt = f"Question: {question}"
         if self.mode == "search":
             topics = self.retriever.search(question)
             answer.topics = [topic.name for topic in topics]
             notes = "\n\n".join(topic.render() for topic in topics)
             prompt = f"Notes from the guide that may help:\n\n{notes}\n\n{prompt}"
-        self._loop([{"role": "user", "content": prompt}], answer)
-        answer.cost_usd = cost(self.model, answer.usage)
-        answer.seconds = time.perf_counter() - started
+        conversation = self.model.start(self.system, self.tools, ANSWER_SCHEMA, self.effort)
+        self._loop(conversation, prompt, answer)
+        answer.cost_usd = cost(self.model.model, answer.usage)
+        answer.seconds = time.perf_counter() - started - conversation.waited
         return answer
 
-    def _loop(self, messages: list, answer: Answer) -> None:
+    def _loop(self, conversation: Conversation, prompt: str, answer: Answer) -> None:
         results: dict[str, Result] = {}
+        reply = conversation.ask(prompt)
         for _ in range(MAX_TURNS):
-            response = self.client.messages.create(
-                model=self.model,
-                max_tokens=16_000,
-                system=self.system,
-                tools=self.tools,
-                messages=messages,
-                cache_control={"type": "ephemeral"},
-                output_config={
-                    "effort": self.effort,
-                    "format": {"type": "json_schema", "schema": ANSWER_SCHEMA},
-                },
-            )
-            for name in answer.usage:
-                answer.usage[name] += getattr(response.usage, name) or 0
-            if response.stop_reason == "end_turn":
-                self._finish(response, results, answer)
+            answer.usage += reply.usage
+            if not reply.calls:
+                self._finish(reply, results, answer)
                 return
-            if response.stop_reason != "tool_use":
-                answer.text = f"The model stopped early: {response.stop_reason}."
-                return
-            # Reasoning blocks have to go back unchanged, so send the whole reply.
-            messages.append({"role": "assistant", "content": response.content})
-            replies = []
-            for block in response.content:
-                if block.type != "tool_use":
-                    continue
-                output, ok = self._use_tool(block.name, block.input, results)
-                answer.steps.append(Step(block.name, block.input, output, ok))
-                replies.append(
-                    {"type": "tool_result", "tool_use_id": block.id, "content": output,
-                     "is_error": not ok}
-                )
-            messages.append({"role": "user", "content": replies})
-        answer.text = f"No answer after {MAX_TURNS} turns."
+            outputs = []
+            for call in reply.calls:
+                output, ok = self._use_tool(call, results)
+                answer.steps.append(Step(call.name, call.input, output, ok))
+                outputs.append(ToolResult(call, output, ok))
+            reply = conversation.answer_tools(outputs)
+        answer.usage += reply.usage
+        if reply.calls:
+            answer.text = f"No answer after {MAX_TURNS} rounds of tools."
+        else:
+            self._finish(reply, results, answer)
 
-    def _finish(self, response, results: dict[str, Result], answer: Answer) -> None:
-        final = json.loads(next(b.text for b in reversed(response.content) if b.type == "text"))
-        answer.text, answer.sql = final["answer"], final["sql"]
-        if final["status"] != "answered":
-            answer.status = final["status"]
+    def _finish(self, reply: Reply, results: dict[str, Result], answer: Answer) -> None:
+        if reply.final is None:
+            answer.text = f"The model stopped early: {reply.stopped}."
+            return
+        answer.text, answer.sql = reply.final["answer"], reply.final["sql"]
+        if reply.final["status"] != "answered":
+            answer.status = reply.final["status"]
             return
         # The answer must rest on a query that ran, so a made-up one is a failure.
         try:
@@ -246,8 +218,15 @@ class Agent:
         except (UnsafeQuery, QueryFailed) as error:
             answer.text = f"The final query did not run: {error}"
 
-    def _use_tool(self, name: str, given: dict, results: dict[str, Result]) -> tuple[str, bool]:
+    def _use_tool(self, call: ToolCall, results: dict[str, Result]) -> tuple[str, bool]:
         """Run one tool. Returns the text for the model and whether it worked."""
+        name, given = call.name, call.input
+        tool = next((tool for tool in self.tools if tool["name"] == name), None)
+        if tool is None:
+            return f"There is no tool {name}.", False
+        for argument in tool["parameters"]["required"]:
+            if not isinstance(given.get(argument), str):
+                return f"{name} needs the text argument {argument}.", False
         if name == "run_sql":
             try:
                 result = self.database.run(given["query"])
@@ -262,9 +241,7 @@ class Agent:
             return "\n\n".join(topic.render() for topic in topics), True
         if name == "list_tables":
             return "\n".join(self.guide.profile), True
-        if name == "describe_table":
-            table = self.guide.profile.get(given["table"].lower())
-            if not table:
-                return f"There is no table {given['table']}.", False
-            return "\n".join(f"{c} {f['type']}" for c, f in table["columns"].items()), True
-        return f"There is no tool {name}.", False
+        table = self.guide.profile.get(given["table"].lower())
+        if not table:
+            return f"There is no table {given['table']}.", False
+        return "\n".join(f"{c} {f['type']}" for c, f in table["columns"].items()), True

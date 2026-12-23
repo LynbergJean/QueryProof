@@ -8,6 +8,7 @@ import argparse
 
 from .agent import DEFAULT_MODEL, MODES, Agent, show
 from .database import Database
+from .models import ModelClient
 from .pricing import PRICES
 from .semantic import Guide
 
@@ -20,7 +21,7 @@ def main() -> None:
     parser.add_argument("--show-steps", action="store_true", help="print every tool call")
     args = parser.parse_args()
 
-    answer = Agent(Database(), Guide(), model=args.model, mode=args.mode).ask(args.question)
+    answer = Agent(Database(), Guide(), ModelClient(args.model), mode=args.mode).ask(args.question)
     if args.show_steps:
         for step in answer.steps:
             print(f"[{step.tool}] {next(iter(step.input.values()), '')}\n{step.output}\n")

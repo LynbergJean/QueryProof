@@ -5,29 +5,37 @@ made-up queries never count as answers. Whether the model writes good SQL is a
 different question, which only the evals can answer.
 """
 
-import json
-from types import SimpleNamespace
-
 import pytest
 
 from queryproof.agent import MAX_TURNS, Agent
 from queryproof.database import QueryFailed, Result
 from queryproof.guard import check
+from queryproof.models import Reply, ToolCall, Usage
 from queryproof.semantic import Guide
 
 COUNT = "select count(*) from flights"
 
 
-class ScriptedClient:
+class ScriptedModel:
     """Gives back prepared replies and remembers what it was sent."""
+
+    model = "gemini-helium"
+    waited = 0.0
 
     def __init__(self, *replies):
         self.replies = list(replies)
-        self.requests = []
-        self.messages = SimpleNamespace(create=self.create)
+        self.results = []
 
-    def create(self, **request):
-        self.requests.append({**request, "messages": list(request["messages"])})
+    def start(self, system, tools, schema, effort):
+        self.prompt = system
+        return self
+
+    def ask(self, text):
+        self.prompt += text
+        return self.replies.pop(0)
+
+    def answer_tools(self, results):
+        self.results.append(results)
         return self.replies.pop(0)
 
 
@@ -45,46 +53,43 @@ class FakeDatabase:
         return Result(["TOTAL"], [(42,)], False, 0.0)
 
 
-def reply(stop_reason, *blocks):
-    usage = SimpleNamespace(
-        input_tokens=100, output_tokens=10, cache_read_input_tokens=0, cache_creation_input_tokens=0
-    )
-    return SimpleNamespace(stop_reason=stop_reason, content=list(blocks), usage=usage)
-
-
-def call(sql, name="run_sql", argument="query"):
-    return reply(
-        "tool_use", SimpleNamespace(type="tool_use", id="t1", name=name, input={argument: sql})
-    )
+def call(value, name="run_sql", argument="query"):
+    return Reply(calls=[ToolCall("t1", name, {argument: value})], usage=Usage(100, 0, 0, 10))
 
 
 def final(status="answered", sql=COUNT):
-    text = json.dumps({"status": status, "answer": "There were 42.", "sql": sql})
-    return reply("end_turn", SimpleNamespace(type="text", text=text))
+    return Reply(
+        final={"status": status, "answer": "There were 42.", "sql": sql}, usage=Usage(100, 0, 0, 10)
+    )
 
 
 def ask(*replies, mode="search"):
-    client, database = ScriptedClient(*replies), FakeDatabase()
-    agent = Agent(database, Guide(), client=client, mode=mode)
-    return agent.ask("How many flights were cancelled?"), client, database
+    model, database = ScriptedModel(*replies), FakeDatabase()
+    answer = Agent(database, Guide(), model, mode=mode).ask("How many flights were cancelled?")
+    return answer, model, database
 
 
 def test_answers_with_the_result_of_its_query():
     answer, _, database = ask(call(COUNT), final())
     assert (answer.status, answer.result.rows) == ("answered", [(42,)])
     assert database.ran == [COUNT]
-    assert answer.usage["input_tokens"] == 200
-    assert answer.cost_usd == pytest.approx((200 * 4 + 20 * 20) / 1e6)
+    assert answer.usage == Usage(200, 0, 0, 20)
+    assert answer.cost_usd == pytest.approx((200 * 1.5 + 20 * 7.5) / 1e6)
 
 
 @pytest.mark.parametrize(
     ("bad", "reason"),
-    [("drop table flights", "Only SELECT"), ("select no_such_column from flights", "ORA-00904")],
+    [
+        (call("drop table flights"), "Only SELECT"),
+        (call("select no_such_column from flights"), "ORA-00904"),
+        (call(COUNT, argument="sql"), "needs the text argument query"),
+        (call("x", name="delete_everything"), "There is no tool"),
+    ],
 )
 def test_sends_errors_back_so_the_model_can_recover(bad, reason):
-    answer, client, database = ask(call(bad), call(COUNT), final())
-    tool_result = client.requests[1]["messages"][-1]["content"][0]
-    assert tool_result["is_error"] and reason in tool_result["content"]
+    answer, model, database = ask(bad, call(COUNT), final())
+    first = model.results[0][0]
+    assert not first.ok and reason in first.output
     assert answer.status == "answered" and database.ran == [COUNT]
 
 
@@ -105,21 +110,20 @@ def test_can_decline(status):
 
 
 def test_gives_up_after_too_many_turns():
-    answer, _, _ = ask(*[call(COUNT)] * MAX_TURNS)
+    answer, _, _ = ask(*[call(COUNT)] * (MAX_TURNS + 1))
     assert answer.status == "failed" and len(answer.steps) == MAX_TURNS
 
 
-def test_refusal_is_a_failure():
-    answer, _, _ = ask(reply("refusal"))
+def test_stopping_early_is_a_failure():
+    answer, _, _ = ask(Reply(stopped="refusal"))
     assert answer.status == "failed" and "refusal" in answer.text
 
 
 def test_each_mode_gives_the_model_different_knowledge():
-    prompts = {}
-    for mode in ("explore", "full", "search"):
-        _, client, _ = ask(final("cannot_answer", None), mode=mode)
-        request = client.requests[0]
-        prompts[mode] = request["system"] + request["messages"][0]["content"]
+    prompts = {
+        mode: ask(final("cannot_answer", None), mode=mode)[1].prompt
+        for mode in ("explore", "full", "search")
+    }
     rule = "cancellation_code gives the reason"
     assert rule not in prompts["explore"] and "arr_delay" not in prompts["explore"]
     assert rule in prompts["full"] and "taxi_out is from leaving the gate" in prompts["full"]
