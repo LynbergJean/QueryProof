@@ -1,0 +1,36 @@
+"""Ask a question from the terminal.
+
+    queryproof "Which airline cancelled the most flights?"
+    queryproof --show-steps "Which airport has the longest taxi time?"
+"""
+
+import argparse
+
+from .agent import DEFAULT_MODEL, MODES, Agent, show
+from .database import Database
+from .pricing import PRICES
+from .semantic import Guide
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("question")
+    parser.add_argument("--model", choices=PRICES, default=DEFAULT_MODEL)
+    parser.add_argument("--mode", choices=MODES, default="search")
+    parser.add_argument("--show-steps", action="store_true", help="print every tool call")
+    args = parser.parse_args()
+
+    answer = Agent(Database(), Guide(), model=args.model, mode=args.mode).ask(args.question)
+    if args.show_steps:
+        for step in answer.steps:
+            print(f"[{step.tool}] {next(iter(step.input.values()), '')}\n{step.output}\n")
+    print(answer.text)
+    if answer.sql:
+        print(f"\nSQL:\n{answer.sql}")
+    if answer.result:
+        print(f"\n{show(answer.result)}")
+    print(f"\n{answer.status} in {answer.seconds:.1f} seconds, ${answer.cost_usd:.4f}")
+
+
+if __name__ == "__main__":
+    main()

@@ -10,6 +10,9 @@ dependencies = [
   "sqlglot>=30",
 ]
 
+[project.scripts]
+queryproof = "queryproof.cli:main"
+
 [dependency-groups]
 dev = ["pytest>=9"]
 
