@@ -1,0 +1,10 @@
+{
+  "scope": "core",
+  "split": "all",
+  "questions": 58,
+  "topics_returned": 4,
+  "recall_percent": 94.3,
+  "complete_percent": 93.1,
+  "right_topic_first_percent": 79.3,
+  "guide_version": "700a8c1387d7"
+}
