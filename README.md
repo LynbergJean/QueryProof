@@ -71,7 +71,9 @@ Then open the tables under Other Users, QUERYPROOF.
 ### If setup fails on a Mac
 
 - **`No module named 'queryproof'`:** macOS may have marked `.venv` as hidden, and Python
-  skips hidden path files. Run `chflags -R nohidden .venv`.
+  skips hidden path files. Run `chflags -R nohidden .venv`, and again after each `uv sync`.
+  If it keeps happening and the project is in a folder that iCloud syncs, such as Documents,
+  try moving it to one that iCloud doesn't.
 - **`docker-credential-desktop: executable file not found`:** this setting is left over
   from Docker Desktop. Remove the `"credsStore": "desktop"` line from
   `~/.docker/config.json`.
