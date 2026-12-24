@@ -74,6 +74,191 @@
    }
   }
  },
+ "aircraft_operating_costs": {
+  "rows": 2400,
+  "columns": {
+   "carrier_code": {
+    "type": "VARCHAR2(5)",
+    "empty_percent": 0.0,
+    "distinct": 45,
+    "min": "1BQ",
+    "max": "ZW"
+   },
+   "region": {
+    "type": "VARCHAR2(1)",
+    "empty_percent": 0.0,
+    "distinct": 6,
+    "values": [
+     "A",
+     "D",
+     "I",
+     "L",
+     "P",
+     "S"
+    ]
+   },
+   "year": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1,
+    "values": [
+     2025
+    ]
+   },
+   "quarter": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 4,
+    "values": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "aircraft_type": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 93,
+    "min": "110",
+    "max": "999"
+   },
+   "aircraft_config": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 4,
+    "values": [
+     1,
+     2,
+     3,
+     9
+    ]
+   },
+   "pilot_fly_ops": {
+    "type": "NUMBER",
+    "empty_percent": 23.0,
+    "distinct": 1251,
+    "min": -255.17,
+    "max": 431594
+   },
+   "fuel_fly_ops": {
+    "type": "NUMBER",
+    "empty_percent": 22.5,
+    "distinct": 1195,
+    "min": -161.66,
+    "max": 545532
+   },
+   "rental_fly_ops": {
+    "type": "NUMBER",
+    "empty_percent": 22.17,
+    "distinct": 1083,
+    "min": -5605.16,
+    "max": 101067.81
+   },
+   "tot_fly_ops": {
+    "type": "NUMBER",
+    "empty_percent": 21.17,
+    "distinct": 1297,
+    "min": -589,
+    "max": 1110110
+   },
+   "tot_dir_maint": {
+    "type": "NUMBER",
+    "empty_percent": 22.17,
+    "distinct": 1281,
+    "min": -9187,
+    "max": 235249.31
+   },
+   "tot_flt_maint_memo": {
+    "type": "NUMBER",
+    "empty_percent": 22.17,
+    "distinct": 1289,
+    "min": -11396,
+    "max": 335641.2
+   },
+   "tot_air_op_expenses": {
+    "type": "NUMBER",
+    "empty_percent": 21.17,
+    "distinct": 1308,
+    "min": -65.33,
+    "max": 1529392
+   },
+   "total_air_hours": {
+    "type": "NUMBER",
+    "empty_percent": 14.5,
+    "distinct": 878,
+    "min": 0,
+    "max": 260.5
+   },
+   "air_days_assign": {
+    "type": "NUMBER",
+    "empty_percent": 14.67,
+    "distinct": 471,
+    "min": 0,
+    "max": 33.92
+   },
+   "air_fuels_issued": {
+    "type": "NUMBER",
+    "empty_percent": 15.67,
+    "distinct": 1355,
+    "min": 0,
+    "max": 224724.48
+   }
+  }
+ },
+ "aircraft_types": {
+  "rows": 177,
+  "columns": {
+   "aircraft_type": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 177,
+    "min": "026",
+    "max": "999"
+   },
+   "type_name": {
+    "type": "VARCHAR2(200)",
+    "empty_percent": 0.0,
+    "distinct": 177,
+    "min": "A200-100 BD-500-1A10",
+    "max": "Used for capturing expenses not attributed to specific aircraft types"
+   },
+   "aircraft_group": {
+    "type": "NUMBER",
+    "empty_percent": 3.39,
+    "distinct": 10,
+    "values": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ]
+   },
+   "aircraft_group_name": {
+    "type": "VARCHAR2(80)",
+    "empty_percent": 3.39,
+    "distinct": 10,
+    "values": [
+     "Helicopter/Stol",
+     "Jet, 2-Engine",
+     "Jet, 3-Engine",
+     "Jet, 4-Engine/6-Engine",
+     "Piston, 1-Engine/Combined Single Engine (Piston/Turbine)",
+     "Piston, 2-Engine",
+     "Piston, 3-Engine/4-Engine",
+     "Turbo-Prop, 1-Engine/2-Engine",
+     "Turbo-Prop, 4-Engine",
+     "Used for capturing expenses not attributed to specific aircraft types"
+    ]
+   }
+  }
+ },
  "airlines": {
   "rows": 14,
   "columns": {
@@ -182,6 +367,60 @@
    }
   }
  },
+ "airport_directory": {
+  "rows": 2104,
+  "columns": {
+   "airport_code": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 2104,
+    "min": "01A",
+    "max": "ZXU"
+   },
+   "city_name": {
+    "type": "VARCHAR2(60)",
+    "empty_percent": 0.0,
+    "distinct": 1930,
+    "min": "Abbotsford, Canada",
+    "max": "Zurich, Switzerland"
+   },
+   "state_abr": {
+    "type": "VARCHAR2(2)",
+    "empty_percent": 31.46,
+    "distinct": 66,
+    "min": "AB",
+    "max": "YT"
+   },
+   "country": {
+    "type": "VARCHAR2(2)",
+    "empty_percent": 0.0,
+    "distinct": 163,
+    "min": "AE",
+    "max": "ZW"
+   },
+   "country_name": {
+    "type": "VARCHAR2(60)",
+    "empty_percent": 0.0,
+    "distinct": 163,
+    "min": "Albania",
+    "max": "Zimbabwe"
+   },
+   "city_market_id": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1872,
+    "min": 30001,
+    "max": 37071
+   },
+   "city_market_name": {
+    "type": "VARCHAR2(80)",
+    "empty_percent": 0.0,
+    "distinct": 1872,
+    "min": "Abbotsford, Canada",
+    "max": "Zurich, Switzerland"
+   }
+  }
+ },
  "airport_weather": {
   "rows": 114732,
   "columns": {
@@ -247,6 +486,644 @@
     "distinct": 148,
     "min": 0,
     "max": 44.3
+   }
+  }
+ },
+ "baggage_reports": {
+  "rows": 216,
+  "columns": {
+   "carrier_code": {
+    "type": "VARCHAR2(5)",
+    "empty_percent": 0.0,
+    "distinct": 14,
+    "values": [
+     "AA",
+     "AS",
+     "B6",
+     "DL",
+     "F9",
+     "G4",
+     "HA",
+     "MQ",
+     "NK",
+     "OH",
+     "OO",
+     "UA",
+     "WN",
+     "YX"
+    ]
+   },
+   "form_type": {
+    "type": "VARCHAR2(6)",
+    "empty_percent": 0.0,
+    "distinct": 2,
+    "values": [
+     "FORM-1",
+     "FORM-2"
+    ]
+   },
+   "year": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1,
+    "values": [
+     2025
+    ]
+   },
+   "month": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 12,
+    "values": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "mishandled_baggage": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 216,
+    "min": 338,
+    "max": 58313
+   },
+   "enplaned_baggage": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 216,
+    "min": 311689,
+    "max": 10823549
+   },
+   "mishandled_wchr_sctr": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 92,
+    "min": 2,
+    "max": 322
+   },
+   "enplaned_wchr_sctr": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 208,
+    "min": 332,
+    "max": 26132
+   }
+  }
+ },
+ "balance_sheets": {
+  "rows": 209,
+  "columns": {
+   "carrier_code": {
+    "type": "VARCHAR2(5)",
+    "empty_percent": 0.0,
+    "distinct": 53,
+    "min": "1BQ",
+    "max": "ZW"
+   },
+   "region": {
+    "type": "VARCHAR2(1)",
+    "empty_percent": 0.0,
+    "distinct": 3,
+    "values": [
+     "D",
+     "I",
+     "S"
+    ]
+   },
+   "year": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1,
+    "values": [
+     2025
+    ]
+   },
+   "quarter": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 4,
+    "values": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "cash": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 204,
+    "min": -1243.35,
+    "max": 9369922.07
+   },
+   "short_term_inv": {
+    "type": "NUMBER",
+    "empty_percent": 7.66,
+    "distinct": 71,
+    "min": 0,
+    "max": 7737234.14
+   },
+   "accts_receivable": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 208,
+    "min": -199449.54,
+    "max": 11974422.15
+   },
+   "curr_assets": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 209,
+    "min": -194008.66,
+    "max": 22488182.21
+   },
+   "flight_equip": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 185,
+    "min": 0,
+    "max": 55025443.43
+   },
+   "prop_equip": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 209,
+    "min": 568.79,
+    "max": 46120971.05
+   },
+   "assets": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 209,
+    "min": -151458.22,
+    "max": 81611633
+   },
+   "long_debt_cur_mat": {
+    "type": "NUMBER",
+    "empty_percent": 3.83,
+    "distinct": 96,
+    "min": 0,
+    "max": 5877228.6
+   },
+   "accts_pay_trade": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 201,
+    "min": -481.05,
+    "max": 4890774.34
+   },
+   "liab_air_traffic": {
+    "type": "NUMBER",
+    "empty_percent": 13.4,
+    "distinct": 96,
+    "min": 0,
+    "max": 10476799.79
+   },
+   "curr_liabilities": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 209,
+    "min": 1831.42,
+    "max": 29761830
+   },
+   "long_term_debt": {
+    "type": "NUMBER",
+    "empty_percent": 1.91,
+    "distinct": 129,
+    "min": 0,
+    "max": 20973719.88
+   },
+   "non_rec_liab": {
+    "type": "NUMBER",
+    "empty_percent": 1.44,
+    "distinct": 200,
+    "min": -46992.22,
+    "max": 37834940.81
+   },
+   "ret_earnings": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 205,
+    "min": -9539650.79,
+    "max": 34851545
+   },
+   "sh_hld_equit_net": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 209,
+    "min": -2041625.09,
+    "max": 41860009
+   },
+   "liab_sh_hld_equity": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 209,
+    "min": -151458.22,
+    "max": 81611633
+   }
+  }
+ },
+ "carriers": {
+  "rows": 301,
+  "columns": {
+   "carrier_code": {
+    "type": "VARCHAR2(5)",
+    "empty_percent": 0.0,
+    "distinct": 301,
+    "min": "02Q",
+    "max": "ZW"
+   },
+   "carrier_name": {
+    "type": "VARCHAR2(100)",
+    "empty_percent": 0.0,
+    "distinct": 301,
+    "min": "21 Air LLC",
+    "max": "ZIPAIR Tokyo Inc."
+   },
+   "carrier_group": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 8,
+    "values": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     9
+    ]
+   },
+   "carrier_group_name": {
+    "type": "VARCHAR2(60)",
+    "empty_percent": 0.0,
+    "distinct": 7,
+    "values": [
+     "Commuter Carriers",
+     "Foreign Carriers",
+     "Large Regional Carriers",
+     "Major Carriers",
+     "Medium Regional Carriers",
+     "National Carriers",
+     "Small Certificated Carriers"
+    ]
+   }
+  }
+ },
+ "employees_by_job": {
+  "rows": 97,
+  "columns": {
+   "carrier_code": {
+    "type": "VARCHAR2(5)",
+    "empty_percent": 0.0,
+    "distinct": 52,
+    "min": "1BQ",
+    "max": "ZW"
+   },
+   "entity": {
+    "type": "VARCHAR2(1)",
+    "empty_percent": 0.0,
+    "distinct": 6,
+    "values": [
+     "A",
+     "D",
+     "I",
+     "L",
+     "P",
+     "S"
+    ]
+   },
+   "year": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1,
+    "values": [
+     2025
+    ]
+   },
+   "general_manage": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 45,
+    "min": 0,
+    "max": 2742
+   },
+   "pilots_copilots": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 85,
+    "min": 0,
+    "max": 11298
+   },
+   "other_flt_pers": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 31,
+    "min": 0,
+    "max": 1701
+   },
+   "pass_gen_svc_admin": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 55,
+    "min": 0,
+    "max": 19945
+   },
+   "maintenance": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 78,
+    "min": 0,
+    "max": 10579
+   },
+   "arcft_traf_handling_grp1": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 12,
+    "values": [
+     0,
+     5,
+     7,
+     12,
+     17,
+     22,
+     26,
+     51,
+     59,
+     77,
+     83,
+     656
+    ]
+   },
+   "gen_arcft_traf_handling": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 49,
+    "min": 0,
+    "max": 9568
+   },
+   "aircraft_control": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 58,
+    "min": 0,
+    "max": 1165
+   },
+   "passenger_handling": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 39,
+    "min": 0,
+    "max": 16460
+   },
+   "cargo_handling": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 41,
+    "min": 0,
+    "max": 14796
+   },
+   "trainees_intructor": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 51,
+    "min": 0,
+    "max": 997
+   },
+   "statistical": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 54,
+    "min": 0,
+    "max": 8730
+   },
+   "traffic_soliciters": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 36,
+    "min": 0,
+    "max": 1138
+   },
+   "other": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 57,
+    "min": 0,
+    "max": 16463
+   },
+   "transport_related": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 9,
+    "values": [
+     0,
+     2,
+     26,
+     51,
+     148,
+     9111,
+     18006,
+     35868,
+     215762
+    ]
+   },
+   "total": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 89,
+    "min": 0,
+    "max": 239477
+   }
+  }
+ },
+ "employees_monthly": {
+  "rows": 664,
+  "columns": {
+   "carrier_code": {
+    "type": "VARCHAR2(5)",
+    "empty_percent": 0.0,
+    "distinct": 56,
+    "min": "1BQ",
+    "max": "ZW"
+   },
+   "year": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1,
+    "values": [
+     2025
+    ]
+   },
+   "month": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 12,
+    "values": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "empfull": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 536,
+    "min": 4,
+    "max": 243906
+   },
+   "emppart": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 269,
+    "min": 0,
+    "max": 251789
+   },
+   "emptotal": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 549,
+    "min": 4,
+    "max": 495695
+   },
+   "empfte": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 541,
+    "min": 4,
+    "max": 369801
+   }
+  }
+ },
+ "fleet_inventory": {
+  "rows": 8147,
+  "columns": {
+   "carrier_code": {
+    "type": "VARCHAR2(5)",
+    "empty_percent": 0.0,
+    "distinct": 47,
+    "min": "1BQ",
+    "max": "ZW"
+   },
+   "year": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1,
+    "values": [
+     2025
+    ]
+   },
+   "tail_number": {
+    "type": "VARCHAR2(10)",
+    "empty_percent": 0.0,
+    "distinct": 8133,
+    "min": "215MC",
+    "max": "N999YV"
+   },
+   "serial_number": {
+    "type": "VARCHAR2(20)",
+    "empty_percent": 0.0,
+    "distinct": 7962,
+    "min": "10003",
+    "max": "997"
+   },
+   "manufacture_year": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 57,
+    "min": 1944,
+    "max": 2025
+   },
+   "manufacturer": {
+    "type": "VARCHAR2(60)",
+    "empty_percent": 0.0,
+    "distinct": 38,
+    "min": "AIRBUS",
+    "max": "TheBoeingCompany"
+   },
+   "model": {
+    "type": "VARCHAR2(60)",
+    "empty_percent": 0.0,
+    "distinct": 323,
+    "min": "2000ExEz",
+    "max": "SK-76C+"
+   },
+   "aircraft_type": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 81,
+    "min": "110",
+    "max": "892"
+   },
+   "aircraft_config": {
+    "type": "NUMBER",
+    "empty_percent": 6.47,
+    "distinct": 5,
+    "values": [
+     0,
+     1,
+     2,
+     3,
+     6
+    ]
+   },
+   "number_of_seats": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 120,
+    "min": 0,
+    "max": 524
+   },
+   "capacity_in_pounds": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 621,
+    "min": 0,
+    "max": 665998
+   },
+   "aircraft_status": {
+    "type": "VARCHAR2(1)",
+    "empty_percent": 0.0,
+    "distinct": 3,
+    "values": [
+     "A",
+     "B",
+     "O"
+    ]
+   },
+   "operating_status": {
+    "type": "VARCHAR2(1)",
+    "empty_percent": 0.0,
+    "distinct": 2,
+    "values": [
+     "N",
+     "Y"
+    ]
+   },
+   "acquisition_date": {
+    "type": "DATE",
+    "empty_percent": 10.7,
+    "distinct": 4096,
+    "min": "1987-09-01",
+    "max": "2025-12-29"
    }
   }
  },
@@ -463,6 +1340,1137 @@
     "distinct": 1328,
     "min": 0,
     "max": 2425
+   }
+  }
+ },
+ "fuel_use": {
+  "rows": 628,
+  "columns": {
+   "carrier_code": {
+    "type": "VARCHAR2(5)",
+    "empty_percent": 0.0,
+    "distinct": 53,
+    "min": "1BQ",
+    "max": "ZW"
+   },
+   "year": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1,
+    "values": [
+     2025
+    ]
+   },
+   "month": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 12,
+    "values": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "sdomt_gallons": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 294,
+    "min": 0,
+    "max": 210585563
+   },
+   "sint_gallons": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 180,
+    "min": 0,
+    "max": 198115280
+   },
+   "ts_gallons": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 296,
+    "min": 0,
+    "max": 381786242
+   },
+   "tn_gallons": {
+    "type": "NUMBER",
+    "empty_percent": 0.16,
+    "distinct": 381,
+    "min": 0,
+    "max": 86268809
+   },
+   "tdomt_gallons": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 476,
+    "min": 0,
+    "max": 211540407
+   },
+   "tint_gallons": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 377,
+    "min": 0,
+    "max": 198614906
+   },
+   "total_gallons": {
+    "type": "NUMBER",
+    "empty_percent": 0.16,
+    "distinct": 501,
+    "min": 0,
+    "max": 383388543
+   },
+   "sdomt_cost": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 295,
+    "min": 0,
+    "max": 467044709
+   },
+   "sint_cost": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 180,
+    "min": 0,
+    "max": 470223554
+   },
+   "ts_cost": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 297,
+    "min": 0,
+    "max": 899034363
+   },
+   "tn_cost": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 380,
+    "min": 0,
+    "max": 217957730
+   },
+   "tdomt_cost": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 476,
+    "min": 0,
+    "max": 467068906
+   },
+   "tint_cost": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 377,
+    "min": 0,
+    "max": 471384263
+   },
+   "total_cost": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 501,
+    "min": 0,
+    "max": 902778187
+   }
+  }
+ },
+ "income_statements": {
+  "rows": 398,
+  "columns": {
+   "carrier_code": {
+    "type": "VARCHAR2(5)",
+    "empty_percent": 0.0,
+    "distinct": 53,
+    "min": "1BQ",
+    "max": "ZW"
+   },
+   "region": {
+    "type": "VARCHAR2(1)",
+    "empty_percent": 0.0,
+    "distinct": 6,
+    "values": [
+     "A",
+     "D",
+     "I",
+     "L",
+     "P",
+     "S"
+    ]
+   },
+   "year": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1,
+    "values": [
+     2025
+    ]
+   },
+   "quarter": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 4,
+    "values": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "trans_rev_pax": {
+    "type": "NUMBER",
+    "empty_percent": 10.05,
+    "distinct": 197,
+    "min": 0,
+    "max": 7227649
+   },
+   "mail": {
+    "type": "NUMBER",
+    "empty_percent": 5.03,
+    "distinct": 92,
+    "min": 0,
+    "max": 234892.47
+   },
+   "prop_freight": {
+    "type": "NUMBER",
+    "empty_percent": 3.02,
+    "distinct": 192,
+    "min": -84,
+    "max": 3721844
+   },
+   "prop_bag": {
+    "type": "NUMBER",
+    "empty_percent": 10.05,
+    "distinct": 123,
+    "min": 0,
+    "max": 289370.24
+   },
+   "charter_pax": {
+    "type": "NUMBER",
+    "empty_percent": 10.05,
+    "distinct": 158,
+    "min": -254.07,
+    "max": 126315.57
+   },
+   "charter_prop": {
+    "type": "NUMBER",
+    "empty_percent": 5.03,
+    "distinct": 134,
+    "min": 0,
+    "max": 677683.12
+   },
+   "res_cancel_fees": {
+    "type": "NUMBER",
+    "empty_percent": 13.07,
+    "distinct": 111,
+    "min": -552,
+    "max": 66183
+   },
+   "misc_op_rev": {
+    "type": "NUMBER",
+    "empty_percent": 6.03,
+    "distinct": 254,
+    "min": -2.99,
+    "max": 974399
+   },
+   "pub_svc_revenue": {
+    "type": "NUMBER",
+    "empty_percent": 19.1,
+    "distinct": 18,
+    "values": [
+     0.0,
+     2.1,
+     3.26,
+     80.0,
+     87.0,
+     370.0,
+     377.0,
+     2083.35,
+     2254.92,
+     2322.63,
+     4214.0,
+     4981.0,
+     5297.0,
+     5406.0,
+     66767.09,
+     68429.27,
+     71716.87,
+     73911.28
+    ]
+   },
+   "trans_revenue": {
+    "type": "NUMBER",
+    "empty_percent": 3.02,
+    "distinct": 202,
+    "min": -850.56,
+    "max": 13333687
+   },
+   "op_revenues": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 383,
+    "min": 0,
+    "max": 17336476
+   },
+   "flying_ops": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 374,
+    "min": 0,
+    "max": 2874096
+   },
+   "maintenance": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 370,
+    "min": 0,
+    "max": 1105133.39
+   },
+   "pax_service": {
+    "type": "NUMBER",
+    "empty_percent": 13.07,
+    "distinct": 228,
+    "min": 0,
+    "max": 963943
+   },
+   "aircft_services": {
+    "type": "NUMBER",
+    "empty_percent": 4.02,
+    "distinct": 329,
+    "min": -1335.66,
+    "max": 1858585.95
+   },
+   "promotion_sales": {
+    "type": "NUMBER",
+    "empty_percent": 5.03,
+    "distinct": 253,
+    "min": 0,
+    "max": 730059
+   },
+   "general_admin": {
+    "type": "NUMBER",
+    "empty_percent": 3.52,
+    "distinct": 335,
+    "min": -59326.31,
+    "max": 1057500.13
+   },
+   "general_services": {
+    "type": "NUMBER",
+    "empty_percent": 40.2,
+    "distinct": 49,
+    "min": 0,
+    "max": 33095.21
+   },
+   "deprec_amort": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 368,
+    "min": -3169.48,
+    "max": 456398
+   },
+   "trans_expenses": {
+    "type": "NUMBER",
+    "empty_percent": 2.01,
+    "distinct": 192,
+    "min": 0,
+    "max": 13088820
+   },
+   "op_expenses": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 384,
+    "min": 0,
+    "max": 15048039
+   },
+   "op_profit_loss": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 384,
+    "min": -704655,
+    "max": 2288437
+   },
+   "interest_long_debt": {
+    "type": "NUMBER",
+    "empty_percent": 1.01,
+    "distinct": 212,
+    "min": -406470.74,
+    "max": 489.81
+   },
+   "interest_exp_oth": {
+    "type": "NUMBER",
+    "empty_percent": 3.02,
+    "distinct": 243,
+    "min": -48746.74,
+    "max": 116412.84
+   },
+   "non_op_income": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 360,
+    "min": -1745797.6,
+    "max": 347301
+   },
+   "income_pre_tax": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 384,
+    "min": -1882076,
+    "max": 2337529
+   },
+   "income_tax": {
+    "type": "NUMBER",
+    "empty_percent": 4.02,
+    "distinct": 232,
+    "min": -218568,
+    "max": 607584
+   },
+   "net_income": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 384,
+    "min": -1874900.97,
+    "max": 1729945
+   }
+  }
+ },
+ "market_traffic": {
+  "rows": 327441,
+  "columns": {
+   "carrier_code": {
+    "type": "VARCHAR2(5)",
+    "empty_percent": 0.0,
+    "distinct": 296,
+    "min": "02Q",
+    "max": "ZW"
+   },
+   "region": {
+    "type": "VARCHAR2(1)",
+    "empty_percent": 0.0,
+    "distinct": 5,
+    "values": [
+     "A",
+     "D",
+     "I",
+     "L",
+     "P"
+    ]
+   },
+   "data_source": {
+    "type": "VARCHAR2(2)",
+    "empty_percent": 0.0,
+    "distinct": 4,
+    "values": [
+     "DF",
+     "DU",
+     "IF",
+     "IU"
+    ]
+   },
+   "service_class": {
+    "type": "VARCHAR2(1)",
+    "empty_percent": 0.0,
+    "distinct": 4,
+    "values": [
+     "F",
+     "G",
+     "L",
+     "P"
+    ]
+   },
+   "year": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1,
+    "values": [
+     2025
+    ]
+   },
+   "month": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 12,
+    "values": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "origin": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 1915,
+    "min": "01A",
+    "max": "ZXU"
+   },
+   "dest": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 1951,
+    "min": "01A",
+    "max": "ZXU"
+   },
+   "passengers": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 25750,
+    "min": 0,
+    "max": 87551
+   },
+   "freight": {
+    "type": "NUMBER",
+    "empty_percent": 0.07,
+    "distinct": 69675,
+    "min": 0,
+    "max": 59028889
+   },
+   "mail": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 14128,
+    "min": 0,
+    "max": 4520970
+   },
+   "distance": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 5130,
+    "min": 0,
+    "max": 10201
+   }
+  }
+ },
+ "operating_expenses": {
+  "rows": 386,
+  "columns": {
+   "carrier_code": {
+    "type": "VARCHAR2(5)",
+    "empty_percent": 0.0,
+    "distinct": 51,
+    "min": "1BQ",
+    "max": "ZW"
+   },
+   "region": {
+    "type": "VARCHAR2(1)",
+    "empty_percent": 0.0,
+    "distinct": 6,
+    "values": [
+     "A",
+     "D",
+     "I",
+     "L",
+     "P",
+     "S"
+    ]
+   },
+   "year": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1,
+    "values": [
+     2025
+    ]
+   },
+   "quarter": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 4,
+    "values": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "salaries_mgt": {
+    "type": "NUMBER",
+    "empty_percent": 1.04,
+    "distinct": 335,
+    "min": 0,
+    "max": 40121
+   },
+   "salaries_flight": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 366,
+    "min": 0,
+    "max": 1416797
+   },
+   "salaries_maint": {
+    "type": "NUMBER",
+    "empty_percent": 2.07,
+    "distinct": 362,
+    "min": 0,
+    "max": 348010.04
+   },
+   "salaries_traffic": {
+    "type": "NUMBER",
+    "empty_percent": 3.11,
+    "distinct": 347,
+    "min": -0.29,
+    "max": 514910
+   },
+   "salaries_other": {
+    "type": "NUMBER",
+    "empty_percent": 5.18,
+    "distinct": 299,
+    "min": 0,
+    "max": 676553
+   },
+   "salaries": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 372,
+    "min": 0,
+    "max": 2598265
+   },
+   "benefits": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 372,
+    "min": 0,
+    "max": 1091836
+   },
+   "salaries_benefits": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 372,
+    "min": 0,
+    "max": 3690101
+   },
+   "aircraft_fuel": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 342,
+    "min": -148.25,
+    "max": 1357589.56
+   },
+   "maint_material": {
+    "type": "NUMBER",
+    "empty_percent": 1.04,
+    "distinct": 364,
+    "min": 0,
+    "max": 218079.37
+   },
+   "food": {
+    "type": "NUMBER",
+    "empty_percent": 9.33,
+    "distinct": 193,
+    "min": -31.71,
+    "max": 288919
+   },
+   "other_materials": {
+    "type": "NUMBER",
+    "empty_percent": 5.18,
+    "distinct": 314,
+    "min": 0,
+    "max": 91558
+   },
+   "materials_total": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 370,
+    "min": 0,
+    "max": 1882313
+   },
+   "advertising": {
+    "type": "NUMBER",
+    "empty_percent": 2.59,
+    "distinct": 282,
+    "min": -0.37,
+    "max": 98081
+   },
+   "communication": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 335,
+    "min": -21286.01,
+    "max": 99656.69
+   },
+   "insurance": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 359,
+    "min": -926.49,
+    "max": 20726
+   },
+   "outside_equip": {
+    "type": "NUMBER",
+    "empty_percent": 1.04,
+    "distinct": 330,
+    "min": -11.4,
+    "max": 422906.64
+   },
+   "commisions_pax": {
+    "type": "NUMBER",
+    "empty_percent": 13.47,
+    "distinct": 131,
+    "min": -296,
+    "max": 97501
+   },
+   "commissions_cargo": {
+    "type": "NUMBER",
+    "empty_percent": 8.29,
+    "distinct": 110,
+    "min": -1068.62,
+    "max": 11130.6
+   },
+   "other_services": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 356,
+    "min": -23981,
+    "max": 1093638
+   },
+   "services_total": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 369,
+    "min": -4885,
+    "max": 1622251
+   },
+   "landing_fees": {
+    "type": "NUMBER",
+    "empty_percent": 1.04,
+    "distinct": 300,
+    "min": -43.75,
+    "max": 269000.76
+   },
+   "rentals": {
+    "type": "NUMBER",
+    "empty_percent": 1.04,
+    "distinct": 361,
+    "min": -116.06,
+    "max": 570967.74
+   },
+   "depreciation": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 353,
+    "min": -3181.45,
+    "max": 386187.95
+   },
+   "amortization": {
+    "type": "NUMBER",
+    "empty_percent": 8.29,
+    "distinct": 199,
+    "min": 0,
+    "max": 74534
+   },
+   "other": {
+    "type": "NUMBER",
+    "empty_percent": 3.11,
+    "distinct": 348,
+    "min": -113712.53,
+    "max": 294617.07
+   },
+   "trans_expense": {
+    "type": "NUMBER",
+    "empty_percent": 3.11,
+    "distinct": 180,
+    "min": 0,
+    "max": 13088820
+   },
+   "op_expense": {
+    "type": "NUMBER",
+    "empty_percent": 0.26,
+    "distinct": 371,
+    "min": 0,
+    "max": 15048039
+   }
+  }
+ },
+ "runways": {
+  "rows": 878,
+  "columns": {
+   "airport_code": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 352,
+    "min": "ABE",
+    "max": "YUM"
+   },
+   "runway": {
+    "type": "VARCHAR2(12)",
+    "empty_percent": 0.0,
+    "distinct": 91,
+    "min": "01/19",
+    "max": "lower/high"
+   },
+   "length_ft": {
+    "type": "NUMBER",
+    "empty_percent": 0.11,
+    "distinct": 594,
+    "min": 43,
+    "max": 16000
+   },
+   "width_ft": {
+    "type": "NUMBER",
+    "empty_percent": 0.11,
+    "distinct": 18,
+    "values": [
+     30,
+     43,
+     50,
+     60,
+     74,
+     75,
+     80,
+     90,
+     100,
+     102,
+     120,
+     129,
+     146,
+     150,
+     200,
+     300,
+     500,
+     1500
+    ]
+   },
+   "surface": {
+    "type": "VARCHAR2(40)",
+    "empty_percent": 0.34,
+    "distinct": 23,
+    "min": "ASP",
+    "max": "concrete"
+   },
+   "lighted": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 2,
+    "values": [
+     0,
+     1
+    ]
+   },
+   "closed": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 2,
+    "values": [
+     0,
+     1
+    ]
+   }
+  }
+ },
+ "segment_traffic": {
+  "rows": 571262,
+  "columns": {
+   "carrier_code": {
+    "type": "VARCHAR2(5)",
+    "empty_percent": 0.0,
+    "distinct": 298,
+    "min": "02Q",
+    "max": "ZW"
+   },
+   "region": {
+    "type": "VARCHAR2(1)",
+    "empty_percent": 0.0,
+    "distinct": 5,
+    "values": [
+     "A",
+     "D",
+     "I",
+     "L",
+     "P"
+    ]
+   },
+   "data_source": {
+    "type": "VARCHAR2(2)",
+    "empty_percent": 0.0,
+    "distinct": 4,
+    "values": [
+     "DF",
+     "DU",
+     "IF",
+     "IU"
+    ]
+   },
+   "service_class": {
+    "type": "VARCHAR2(1)",
+    "empty_percent": 0.0,
+    "distinct": 4,
+    "values": [
+     "F",
+     "G",
+     "L",
+     "P"
+    ]
+   },
+   "year": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1,
+    "values": [
+     2025
+    ]
+   },
+   "month": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 12,
+    "values": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "origin": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 1924,
+    "min": "01A",
+    "max": "ZXU"
+   },
+   "dest": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 1961,
+    "min": "01A",
+    "max": "ZXU"
+   },
+   "aircraft_type": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 162,
+    "min": "026",
+    "max": "894"
+   },
+   "aircraft_config": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 4,
+    "values": [
+     1,
+     2,
+     3,
+     4
+    ]
+   },
+   "departures_scheduled": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 539,
+    "min": 0,
+    "max": 1053
+   },
+   "departures_performed": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 544,
+    "min": 0,
+    "max": 1036
+   },
+   "payload": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 159249,
+    "min": 0,
+    "max": 69249600
+   },
+   "seats": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 16404,
+    "min": 0,
+    "max": 83584
+   },
+   "passengers": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 19874,
+    "min": 0,
+    "max": 74491
+   },
+   "freight": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 85660,
+    "min": 0,
+    "max": 43475435
+   },
+   "mail": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 18998,
+    "min": 0,
+    "max": 3512758
+   },
+   "distance": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 5108,
+    "min": 0,
+    "max": 10192
+   },
+   "ramp_to_ramp": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 25108,
+    "min": 0,
+    "max": 900358
+   },
+   "air_time": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 22635,
+    "min": 0,
+    "max": 761016
+   }
+  }
+ },
+ "ticket_fares": {
+  "rows": 15747448,
+  "columns": {
+   "market_id": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 15747448,
+    "min": 2025150501,
+    "max": 20252695181202
+   },
+   "itinerary_id": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 9632721,
+    "min": 20251505,
+    "max": 202526951812
+   },
+   "year": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 1,
+    "values": [
+     2025
+    ]
+   },
+   "quarter": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 2,
+    "values": [
+     1,
+     2
+    ]
+   },
+   "origin": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 450,
+    "min": "ABE",
+    "max": "YUM"
+   },
+   "dest": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 452,
+    "min": "ABE",
+    "max": "YUM"
+   },
+   "airport_group": {
+    "type": "VARCHAR2(40)",
+    "empty_percent": 0.0,
+    "distinct": 452707,
+    "min": "ABE:ATL",
+    "max": "YUM:TUS:PHX"
+   },
+   "ticketing_carrier": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 43,
+    "min": "--",
+    "max": "XP"
+   },
+   "operating_carrier": {
+    "type": "VARCHAR2(3)",
+    "empty_percent": 0.0,
+    "distinct": 37,
+    "min": "--",
+    "max": "ZW"
+   },
+   "op_carrier_group": {
+    "type": "VARCHAR2(40)",
+    "empty_percent": 0.0,
+    "distinct": 4918,
+    "min": "--",
+    "max": "ZW:ZW:PT"
+   },
+   "market_coupons": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 8,
+    "values": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8
+    ]
+   },
+   "passengers": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 441,
+    "min": 1,
+    "max": 1032
+   },
+   "market_fare": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 129199,
+    "min": 0,
+    "max": 38735
+   },
+   "bulk_fare": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 2,
+    "values": [
+     0,
+     1
+    ]
+   },
+   "market_miles_flown": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 6598,
+    "min": 0,
+    "max": 11344
+   },
+   "nonstop_miles": {
+    "type": "NUMBER",
+    "empty_percent": 0.0,
+    "distinct": 4339,
+    "min": 11,
+    "max": 9411
    }
   }
  }
