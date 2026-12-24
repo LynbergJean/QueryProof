@@ -7,7 +7,6 @@ runs:
     - uses: actions/cache@v6
       with:
         path: data/raw
-        # The checksums name the exact files, so new data gets a new cache.
         key: flights-${{ hashFiles('data/checksums.json') }}
     - shell: bash
       run: |
