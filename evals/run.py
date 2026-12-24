@@ -3,6 +3,7 @@
     python -m evals.run --mode explore --split dev      # the baseline: no guide
     python -m evals.run --mode search --split dev
     python -m evals.run --mode search --split test --repeat 3
+    python -m evals.run --scope core                    # only the first five tables
 
 This calls a model API. Claude costs money. Gemini is free up to a daily limit, and
 its costs are shown at the paid price so that models can be compared. --max-cost stops
@@ -27,7 +28,7 @@ from queryproof.config import ROOT
 from queryproof.database import Database, Result
 from queryproof.models import LimitReached, ModelClient
 from queryproof.pricing import PRICES
-from queryproof.semantic import Guide
+from queryproof.semantic import SCOPES, Guide
 
 from .golden import Case, load
 from .grade import result_matches, unsupported_numbers
@@ -154,6 +155,7 @@ def code_version() -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=MODES, default="search")
+    parser.add_argument("--scope", choices=SCOPES, default="all", help="core is the first 5 tables")
     parser.add_argument("--model", choices=PRICES, default=DEFAULT_MODEL)
     parser.add_argument("--effort", choices=["low", "medium", "high"], default="medium")
     parser.add_argument("--split", choices=["dev", "test", "all"], default="dev")
@@ -168,15 +170,17 @@ def main() -> None:
     parser.add_argument("--min-accuracy", type=float, default=0, help="fail below this percentage")
     args = parser.parse_args()
 
-    cases = [case for case in load(args.split) if not args.only or case.id in args.only]
+    cases = [case for case in load(args.split, args.scope) if not args.only or case.id in args.only]
     if not cases:
         raise SystemExit("No questions match.")
-    database, guide = Database(args.workers), Guide()
+    guide = Guide(args.scope)
+    database = Database(guide.tables, args.workers)
     model = ModelClient(args.model, args.requests_per_minute)
     agent = Agent(database, guide, model, mode=args.mode, effort=args.effort)
     settings = {
         "model": args.model,
         "mode": args.mode,
+        "scope": args.scope,
         "effort": args.effort,
         "split": args.split,
         "repeat": args.repeat,
@@ -199,7 +203,7 @@ def main() -> None:
     print(json.dumps(run["summary"], indent=2))
     if not args.only:
         RUNS.mkdir(exist_ok=True)
-        path = RUNS / f"{finished:%Y%m%d-%H%M%S}_{args.model}_{args.mode}_{args.split}.json"
+        path = RUNS / f"{finished:%Y%m%d-%H%M%S}_{args.model}_{args.mode}_{args.scope}_{args.split}.json"
         path.write_text(json.dumps(run, indent=1, default=str) + "\n")
         print(f"Saved {path.relative_to(ROOT)}")
     progress.path.unlink()
