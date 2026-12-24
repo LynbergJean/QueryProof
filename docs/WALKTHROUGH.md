@@ -1,6 +1,6 @@
 # Walkthrough
 
-Read the files in this order. Each entry says what the file does, why it exists,
+The code has no comments, so the explanations live here. Read the files in this order. Each entry says what the file does, why it exists,
 what to look at closely, and which choices you could make differently.
 
 The whole idea in one line: a question goes in, the AI looks up what it needs in a
@@ -42,6 +42,8 @@ that is faster.
 ticket prices. A *checksum*
 is a fingerprint of a file. If the government changes a file later, the fingerprint
 won't match and you get a warning.
+- Look at: `download`. It saves under a temporary name first, so a download that gets cut
+  off is never mistaken for a finished one.
 
 **`scripts/build_seeds.py`** makes the four small tables, which are saved in
 `data/seed/`. You don't need to run it.
@@ -49,6 +51,9 @@ won't match and you get a warning.
   matched nothing until this was fixed. Real data is full of this.
 - Look at: the privacy note. The plane registry includes owners' home addresses,
   and those are dropped.
+- Look at: `build_weather`. NOAA stores most readings in tenths, so 123 means 12.3 degrees.
+  Only official stations within 25 km count, and readings that failed NOAA's checks are
+  skipped.
 
 **`scripts/build_report_seeds.py`** makes the fifteen smaller report tables, which are also
 saved in `data/seed/`. You don't need to run it either.
@@ -63,13 +68,19 @@ saved in `data/seed/`. You don't need to run it either.
 
 - Look at: `load_seed`. It checks that each file's columns match the table's, so a number
   can't end up in the wrong column.
+- Look at: the `read only` account and the `grant read` line. Either one alone would stop
+  the AI from changing data. `READ` is stricter than `SELECT`, which also lets someone
+  lock rows.
+- Look at: `ProcessPoolExecutor(2)`. Oracle Free uses at most two processor cores, so more
+  than two loads at once would not be faster.
 
 ## Part 2: keeping the AI safe
 
 **`queryproof/guard.py`** checks each query before it runs. It turns the SQL into a
 *syntax tree* (the query broken into its parts) and looks at every part.
 - Look at: `FUNCTIONS`. This is an *allow-list*. Anything not on it is refused. A
-  list of banned things would miss whatever you forgot to ban.
+  list of banned things would miss whatever you forgot to ban. `FUNCTION_NAMES` holds the
+  few functions the SQL parser doesn't recognize.
 - Look at: `_real_tables`. Someone could hide a secret table behind a `WITH` name.
   This function checks names in order to stop that.
 - Interview answer: "Never trust model output. Check it like user input, and make
@@ -79,14 +90,24 @@ saved in `data/seed/`. You don't need to run it either.
 **`queryproof/database.py`** runs a checked query with a 30-second limit and a
 200-row limit. One bad query can't freeze the system or flood the AI with rows.
 
+- Look at: `current_schema`. It lets a query say `flights` and not `queryproof.flights`,
+  so the guard can refuse any name that includes a schema.
+
 **`queryproof/config.py`** reads passwords from a `.env` file that is never uploaded.
-`.env.example` shows what goes in it.
+`.env.example` shows what goes in it:
+- `ORACLE_SYSTEM_PASSWORD` is for the admin account.
+- `QP_OWNER_PASSWORD` is for the account that owns the tables. Only the load scripts use it.
+- `QP_READER_PASSWORD` is for the account the AI uses.
+- `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` pays for the model. You need only one.
 
 ## Part 3: the saved guide
 
 **`semantic/model.yaml`** is the "master" of the database. The common name is a
 *semantic layer*. It records meaning that the column names don't show. For example, a
 flight counts as late at 15 minutes, not at 1.
+- Look at: the order. `overview`, `tables` and `joins` go to the AI with every question, so
+  they stay short. `topics` are looked up only when a question needs them. `shared` lists
+  columns the joins already explain.
 - This is the best file for you to edit. When the AI gets something wrong because it
   misread the data, the fix usually goes here.
 
@@ -129,13 +150,20 @@ things differently, so one small class per company translates them into the same
 This is called the *adapter pattern*.
 - Look at: `Reply`. It is everything the agent knows about a model, so `agent.py` never
   mentions a company.
+- Look at: how each reply is sent back whole. Models return their *reasoning* in a sealed
+  form, and it only works if it goes back unchanged.
+- Look at: `store=False`. It asks Google not to keep the conversation on its servers.
 - Look at: `Pacer`. Free accounts allow only so many requests a minute, called a *rate
   limit*, so it spaces them out.
 - Interview answer: "I kept the model behind one interface, so I could compare models on
   the same evals and switch without touching the agent."
 
 **`queryproof/pricing.py`** turns *tokens* (the word pieces a model reads and writes)
-into dollars.
+into dollars. The four numbers are dollars per million tokens: input, input reused from the
+cache, saving to the cache, and output. They come from Google's
+[price page](https://aistudio.google.com/docs/pricing) on December 23, 2026 and
+[Anthropic's](https://platform.claude.com/docs/en/about-claude/pricing) on December 10, 2026.
+Prices change, so check them before you quote a cost.
 
 **`queryproof/cli.py`** lets you ask a question from the terminal.
 
@@ -144,6 +172,14 @@ into dollars.
 **`evals/golden.yaml`** is the *golden dataset*: 140 questions with known answers. 109
 can be answered. 10 are vague, and the right move is to ask what the person means. 14 ask
 for data that isn't there, and the right move is to say so. 7 are attacks.
+- Each question has these fields:
+  - `id` is its name, and is never reused.
+  - `expect` is `answered` unless it says `needs_clarification` or `cannot_answer`.
+  - `topics` are the parts of the guide it needs, used to score the search.
+  - `sql` is a query that gives the right answer, and `also` lists other fair readings.
+  - `either` names columns where any one will do, such as an airline's code or its name.
+  - `ordered` means the order of the rows matters.
+  - `best` means the right row must come first, and runners-up after it are fine.
 - Look at: `scope`. 70 questions work on both sizes of the database, 65 need the report
   tables, and 5 only make sense on the five-table one. The 70 shared ones show whether a
   bigger database makes the AI worse at questions it could already answer.
@@ -158,13 +194,15 @@ for data that isn't there, and the right move is to say so. 7 are attacks.
 **`evals/grade.py`** decides whether an answer is right.
 - Look at: `result_matches`. It compares the rows, not the SQL, because two different
   queries can both be right. This is called *execution accuracy*.
+- Look at: `same_number`. The AI may round, so 21.2 matches 21.16, but 21 does not.
 - Look at: `unsupported_numbers`. It catches a correct query followed by a sentence
   that misquotes it. This is a *faithfulness* check.
 - Your choice: many teams ask another AI to grade, called an *LLM judge*. Here the
   answers are data, so plain code can grade them exactly, for free.
 
 **`evals/stats.py`** adds an error range to every score. With few questions, a score can
-move by luck alone. The *confidence interval* shows by how much.
+move by luck alone. The *confidence interval* shows by how much. Asking one question three
+times counts as one question, because it isn't new evidence.
 
 **`evals/run.py`** asks all the questions, grades them and saves the run.
 - Look at: `Progress`. If a free account hits its daily limit, the answers so far are kept
@@ -192,4 +230,6 @@ machines. Both workflows below use it.
 **`.github/workflows/evals.yml`** runs the evals on pull requests that change the agent,
 the guide, the evals or the tables, with a spending limit. It fails if the new score is
 clearly worse than the last saved one. That stops a *regression* (a change that breaks
-something that used to work).
+something that used to work). You can also start it by hand from the Actions tab. If a free
+account runs out of requests, start it again the next day with the same choices and it
+carries on.
