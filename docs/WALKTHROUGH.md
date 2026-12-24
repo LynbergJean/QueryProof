@@ -42,8 +42,10 @@ that is faster.
 ticket prices. A *checksum*
 is a fingerprint of a file. If the government changes a file later, the fingerprint
 won't match and you get a warning.
-- Look at: `download`. It saves under a temporary name first, so a download that gets cut
-  off is never mistaken for a finished one.
+- Look at: `download`. It saves under a temporary name, then compares the size with what
+  the website promised. A download that gets cut off is tried again, and is never mistaken
+  for a finished one. `tests/test_download.py` checks this with a small web server that
+  hangs up early.
 
 **`scripts/build_seeds.py`** makes the four small tables, which are saved in
 `data/seed/`. You don't need to run it.
