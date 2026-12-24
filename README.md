@@ -68,6 +68,23 @@ To browse the tables in SQL Developer, create a connection with host `localhost`
 `1521`, service name `FREEPDB1`, user `QUERYPROOF_READER` and the password from `.env`.
 Then open the tables under Other Users, QUERYPROOF.
 
+### Run the web server
+
+The server is being built. [docs/BACKEND_TASKS.md](docs/BACKEND_TASKS.md) lists the functions
+that are still to be written. Until then, addresses that need one reply with error 501 and
+its name.
+
+Set `QP_APP_PASSWORD` and `JWT_SECRET` in `.env`, then run:
+
+```sh
+docker compose up --detach --wait
+uv run python scripts/setup_app.py
+uv run uvicorn queryproof.api.main:create_app --factory --reload
+```
+
+http://localhost:8000/docs lists every address and lets you try it. A second terminal runs the
+worker, which carries out the submitted queries: `uv run python -m queryproof.api.worker`.
+
 ### If setup fails on a Mac
 
 - **`No module named 'queryproof'`:** macOS may have marked `.venv` as hidden, and Python
