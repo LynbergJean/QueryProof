@@ -13,6 +13,7 @@ class Case:
     id: str
     question: str
     split: str
+    scope: str = "both"
     expect: str = "answered"
     sql: str | None = None
     also: tuple[str, ...] = ()
@@ -27,9 +28,10 @@ class Case:
         return [self.sql, *self.also] if self.sql else []
 
 
-def load(split: str | None = None) -> list[Case]:
+def load(split: str = "all", scope: str = "all") -> list[Case]:
+    """The questions in one split that can be asked in one scope of the database."""
     cases = [
         Case(**{key: tuple(value) if isinstance(value, list) else value for key, value in row.items()})
         for row in yaml.safe_load(PATH.read_text())
     ]
-    return [case for case in cases if split in (None, "all", case.split)]
+    return [case for case in cases if split in ("all", case.split) and case.scope in ("both", scope)]
