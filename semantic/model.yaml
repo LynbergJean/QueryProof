@@ -1,12 +1,3 @@
-# The meaning of the database, written by a person. This is the "master" the AI
-# reads instead of exploring the database again for every question.
-#
-#   overview, tables, joins   always given to the AI, so they stay short
-#   topics                    details, looked up only when a question needs them
-#
-# Facts a machine can measure (types, ranges, common values) are kept out of this
-# file. scripts/profile_database.py measures them and saves semantic/profile.json.
-
 overview: >-
   US domestic airline flights scheduled in 2025, as reported to the US Bureau of
   Transportation Statistics by the 14 airlines in the data. One year only. No fares,
@@ -27,7 +18,6 @@ joins:
   - airport_weather.airport_code = flights.origin or flights.dest, and
     airport_weather.weather_date = flights.flight_date (left join)
 
-# Columns the joins above already explain.
 shared: [flights.origin, flights.dest, airlines.carrier_code]
 
 topics:

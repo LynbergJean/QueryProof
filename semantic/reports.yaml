@@ -1,7 +1,3 @@
-# The meaning of the sixteen government report tables. This adds to model.yaml: the
-# overview here replaces the one there, and a topic with the same name replaces the
-# earlier one. The definitions come from the field lists on transtats.bts.gov.
-
 overview: >-
   US air travel in 2025, from public government data. Domestic flights by 14 airlines,
   one row per flight. Monthly passenger, seat and cargo totals for every airline that
@@ -45,7 +41,6 @@ joins:
   - runways.airport_code = airports.airport_code
   - month is a number from 1 to 12, so it equals extract(month from flights.flight_date)
 
-# Columns the overview and the joins already explain.
 shared:
   - carrier_code
   - year
