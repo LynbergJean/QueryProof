@@ -1,0 +1,302 @@
+carrier_code,carrier_name,carrier_group,carrier_group_name
+02Q,Titan Airways,0,Foreign Carriers
+07Q,Flair Airlines Ltd.,0,Foreign Carriers
+0BQ,DCA,0,Foreign Carriers
+0CQ,ACM AIR CHARTER GmbH,0,Foreign Carriers
+0J,JetClub AG,0,Foreign Carriers
+0Q,Flying Service N.V.,0,Foreign Carriers
+0QQ,TAG Aviation (UK) Ltd.,0,Foreign Carriers
+0UQ,"Comlux Malta, Ltd.",0,Foreign Carriers
+10Q,Swiss Air Ambulance,0,Foreign Carriers
+12Q,Unijet,0,Foreign Carriers
+13Q,Chartright Air Inc.,0,Foreign Carriers
+15Q,Air Alsie A/S,0,Foreign Carriers
+17Q,Albinati Aeronautics SA,0,Foreign Carriers
+1BQ,"Eastern Airlines f/k/a Dynamic Airways, LLC",1,Large Regional Carriers
+1EQ,"KaiserAir, Inc.",1,Large Regional Carriers
+1HQ,International Jet Management GmbH,0,Foreign Carriers
+1QQ,City Wings Inc dba Seaflight,6,Commuter Carriers
+1UQ,Gainjet Aviation SA,0,Foreign Carriers
+1XQ,Dassault Falcon Service,0,Foreign Carriers
+1ZQ,Comlux Aruba NV,0,Foreign Carriers
+24Q,Jet Story,0,Foreign Carriers
+25Q,Mjet GmbH,0,Foreign Carriers
+26Q,Albinati aviation Limited,0,Foreign Carriers
+27Q,"Jet Aviation Flight Services, Inc.",2,National Carriers
+2AQ,ABS JETS A.S,0,Foreign Carriers
+2E,Smokey Bay Air Inc.,5,Small Certificated Carriers
+2GQ,Cavok Air LLC,0,Foreign Carriers
+2K,Aerogal,0,Foreign Carriers
+2NQ,LIMA NY Corp d/b/a Fly The Whale,6,Commuter Carriers
+2O,Island Air Service,5,Small Certificated Carriers
+2OQ,Talofa Airways Limited,0,Foreign Carriers
+2PQ,21 Air LLC,1,Large Regional Carriers
+2T,BermudAir,0,Foreign Carriers
+2UQ,Svenskt Industriflyg AB,0,Foreign Carriers
+34Q,"Polaris Aviation Solutions, LLC",4,Medium Regional Carriers
+36Q,Air Hamburg Luftverkehrsgesellschaft mbH,0,Foreign Carriers
+37Q,"Eastern Air Express, LLC (EAX)",1,Large Regional Carriers
+3AQ,"Maritime Helicopters, Inc.",5,Small Certificated Carriers
+3EQ,"Scott Aviation, LLC  d/b/a  Silver Air",2,National Carriers
+3M,Silver Airways,2,National Carriers
+3S,AeroLogic GmbH,0,Foreign Carriers
+3U,Sichuan Airlines Co Ltd.,0,Foreign Carriers
+4B,Boutique Air,6,Commuter Carriers
+4C,Aerovias de Intergracian Regional,0,Foreign Carriers
+4W,Warbelow,5,Small Certificated Carriers
+4Y,Eurowings Discover GmbH,0,Foreign Carriers
+5D,Aerolitoral,0,Foreign Carriers
+5V,Tatonduk Outfitters Limited d/b/a Everts Air Alaska and Everts Air Cargo,1,Large Regional Carriers
+5X,United Parcel Service,3,Major Carriers
+5Y,Atlas Air Inc.,3,Major Carriers
+6F,"Fox Aircraft, LLC",5,Small Certificated Carriers
+7C,Jeju Air Co Ltd.,0,Foreign Carriers
+7H,NEW PACIFIC AIRLINES,5,Small Certificated Carriers
+7S,Ryan Air f/k/a Arctic Transportation,5,Small Certificated Carriers
+8C,Air Transport International,2,National Carriers
+8E,Bering Air Inc.,5,Small Certificated Carriers
+8R,Edelweiss Air Ag,0,Foreign Carriers
+8V,Wright Air Service,5,Small Certificated Carriers
+9E,Endeavor Air Inc.,2,National Carriers
+9K,"Hyannis Air Service, Inc. dba Cape Air",6,Commuter Carriers
+9X,"Southern Airways Express, dba Mokulele Airlines",6,Commuter Carriers
+AA,American Airlines Inc.,3,Major Carriers
+ABX,ABX Air Inc,2,National Carriers
+AC,Air Canada,0,Foreign Carriers
+AD,Azul Linhas Aereas Brazileiras S A,0,Foreign Carriers
+ADB,Antonov Company,0,Foreign Carriers
+AF,Compagnie Natl Air France,0,Foreign Carriers
+AI,National Aviation Company of India Limited d/b/a Air India,0,Foreign Carriers
+ALQ,Alliance Executive Jets Ltd.,0,Foreign Carriers
+AM,Aeromexico,0,Foreign Carriers
+AMQ,Ameristar Air Cargo,4,Medium Regional Carriers
+AN,"ADVANCED AIR, LLC",6,Commuter Carriers
+AOQ,Avcon Jet AG,0,Foreign Carriers
+AQB,Scanwings Oy,0,Foreign Carriers
+AQX,Axis Aviation GmbH,0,Foreign Carriers
+AR,Aerolineas Argentinas,0,Foreign Carriers
+ARQ,Flightworx Aviation Ltd,0,Foreign Carriers
+AS,Alaska Airlines Inc.,3,Major Carriers
+AT,Royal Air Maroc,0,Foreign Carriers
+ATQ,Bairline Fluggesellschaft,0,Foreign Carriers
+AV,Aerovias Nacl De Colombia,0,Foreign Carriers
+AY,Finnair Oy,0,Foreign Carriers
+AZ,Italia Transporto Aereo S.P.A DBA ITA S.P.A,0,Foreign Carriers
+B0,Dreamjet SAS Dba La Compagnie,0,Foreign Carriers
+B6,JetBlue Airways,3,Major Carriers
+BA,British Airways Plc,0,Foreign Carriers
+BAS,Baranautica Air Service LLC,9,Commuter Carriers
+BCQ,Bradley Air Services Ltd.,0,Foreign Carriers
+BF,French bee,0,Foreign Carriers
+BQJ,Brenzil Pty. Ltd. d/b/a Brenzil Jet Charter,0,Foreign Carriers
+BR,Eva Airways Corporation,0,Foreign Carriers
+BW,Caribbean Airlines Limited,0,Foreign Carriers
+BY,Britannia Airways Ltd.,0,Foreign Carriers
+C5,CommuteAir LLC dba CommuteAir,2,National Carriers
+C8,Cargolux Italia SpA,0,Foreign Carriers
+CA,Air China,0,Foreign Carriers
+CC,Air Atlanta Icelandic,0,Foreign Carriers
+CI,China Airlines Ltd.,0,Foreign Carriers
+CK,China Cargo Airline,0,Foreign Carriers
+CM,Compania Panamena (Copa),0,Foreign Carriers
+CRV,Acropolis Aviation Ltd.,0,Foreign Carriers
+CV,Cargolux Airlines International S.A,0,Foreign Carriers
+CX,Cathay Pacific Airways Ltd.,0,Foreign Carriers
+CZ,China Southern Airlines,0,Foreign Carriers
+DE,Condor Flugdienst,0,Foreign Carriers
+DHQ,DHL Aero Expresso,0,Foreign Carriers
+DL,Delta Air Lines Inc.,3,Major Carriers
+DM,Arajet S.A.,0,Foreign Carriers
+E7,Estafeta Carga Aereas,0,Foreign Carriers
+E9,Evelop Airlines SL,0,Foreign Carriers
+EAU,Elitavia Malta Limited,0,Foreign Carriers
+EDQ,Air Charter Scotland Ltd.,0,Foreign Carriers
+EI,Aer Lingus Plc,0,Foreign Carriers
+EK,Emirates,0,Foreign Carriers
+ELL,Ellis Air Taxi Inc.,9,Commuter Carriers
+EM,Empire Airlines Inc.,5,Small Certificated Carriers
+EMO,Skyemotion GmbH,0,Foreign Carriers
+ET,Ethiopian Airlines,0,Foreign Carriers
+EY,Etihad Airways,0,Foreign Carriers
+F4,"Air Charter, Inc d/b/a Air Flamenco",6,Commuter Carriers
+F9,Frontier Airlines Inc.,3,Major Carriers
+FI,Icelandair,0,Foreign Carriers
+FJ,Air Pacific Ltd.,0,Foreign Carriers
+FK,Flightcraft Air Charter Ltd dba KF Aeroflyer,0,Foreign Carriers
+FX,Federal Express Corporation,3,Major Carriers
+FYQ,Flying Group Lux S.A.,0,Foreign Carriers
+G3,VRG Linhas Aereas S A,0,Foreign Carriers
+G4,Allegiant Air,3,Major Carriers
+G7,GoJet Airlines LLC d/b/a United Express,2,National Carriers
+GCA,"Global Crossing Airlines, Inc.",2,National Carriers
+GCH,Grand Canyon Helicopters,6,Commuter Carriers
+GCQ,Glock Aviation GmbH,0,Foreign Carriers
+GEQ,"Gestair, S.A.",0,Foreign Carriers
+GF,Gulf Air B.S.C. (C),0,Foreign Carriers
+GFQ,Gulf And Caribbean Cargo,1,Large Regional Carriers
+GJQ,GainJet Ireland Ltd,0,Foreign Carriers
+GV,Grant Aviation,5,Small Certificated Carriers
+GWQ,"Golden Wings Charter, Ltd",0,Foreign Carriers
+H8,Sky Airline Peru,0,Foreign Carriers
+HA,Hawaiian Airlines Inc.,3,Major Carriers
+HAQ,Hamilton Jetport Limited,0,Foreign Carriers
+HU,Hainan Airlines Company Limited,0,Foreign Carriers
+HUQ,Haute Aviation,0,Foreign Carriers
+HX,Hong Kong Airlines Limited,0,Foreign Carriers
+HY,Uzbekistan Airways,0,Foreign Carriers
+HYP,Hyperion Aviation Ltd. dba Hyperion,0,Foreign Carriers
+I4,Scott Air LLC dba Island Air Express,5,Small Certificated Carriers
+IB,Iberia Air Lines Of Spain,0,Foreign Carriers
+IFQ,FAI rent-a-jet AG,0,Foreign Carriers
+IGA,"Global Jet Austria, GmbH",0,Foreign Carriers
+IWQ,Island Wings Ltd. Dba Island Wings Charter,0,Foreign Carriers
+J5,Kalinin Aviation LLC d/b/a Alaska Seaplanes,5,Small Certificated Carriers
+JCO,Concierge U Ltd. d/b/a Jet Concierge Club,0,Foreign Carriers
+JEQ,Jetflite Oy,0,Foreign Carriers
+JJ,TAM Linhas Aereas SA dba Latam Airlines Brasil,0,Foreign Carriers
+JL,Japan Air Lines Co. Ltd.,0,Foreign Carriers
+JML,Jet Aviation Flight Services (Malta) Limited (JBJM),0,Foreign Carriers
+JN,"J&M Alaska Air Tours, Inc. d/b/a Alaska Air Transit",5,Small Certificated Carriers
+JQ,Jetstar Airways Pty Limited,0,Foreign Carriers
+JTH,JetHouse,0,Foreign Carriers
+JU,Air Serbia,0,Foreign Carriers
+JWQ,Global Jet Aruba V.B.A. d/b/a Global Jet Aruba,0,Foreign Carriers
+JX,STARLUX AIRLINES,0,Foreign Carriers
+K2,"Paklook Air, Inc d/b/a/ Airlift Alaska d/b/a/ Yute Commuter Service",5,Small Certificated Carriers
+K3,Venture Travel LLC d/b/a Taquan Air Service,5,Small Certificated Carriers
+KAQ,Kalitta Air LLC,3,Major Carriers
+KAT,Katmai Air,5,Small Certificated Carriers
+KD,Western Global,2,National Carriers
+KE,Korean Air Lines Co. Ltd.,0,Foreign Carriers
+KFQ,Skyfirst Limited,0,Foreign Carriers
+KG,Key Lime Air Corp dba Denver Air Connection,6,Commuter Carriers
+KH,Aloha Air Cargo,2,National Carriers
+KJ,AIRZETA CO Ltd.,0,Foreign Carriers
+KL,Klm Royal Dutch Airlines,0,Foreign Carriers
+KLQ,Kalitta Charters II,1,Large Regional Carriers
+KO,Alaska Central Express,5,Small Certificated Carriers
+KQ,Kenya Airways PLC,0,Foreign Carriers
+KU,Kuwait Airways Corp.,0,Foreign Carriers
+KX,Cayman Airways Limited,0,Foreign Carriers
+KZ,Nippon Cargo Airlines,0,Foreign Carriers
+L2,Lynden Air Cargo Airlines,2,National Carriers
+L7,Lan Colombia,0,Foreign Carriers
+LA,LATAM Airlines Group SA dba Lan Airlines,0,Foreign Carriers
+LDQ,Sparfell Luftfahrt GmbH,0,Foreign Carriers
+LF,CFM Inc d/b/a Contour Airlines d/b/a One Jet Shuttle,6,Commuter Carriers
+LH,Lufthansa German Airlines,0,Foreign Carriers
+LJ,Jin Air Co Ltd.,0,Foreign Carriers
+LL,LEVEL,0,Foreign Carriers
+LMQ,Luxaviation EA,0,Foreign Carriers
+LNY,"Western Aircraft, dba Lanai Air",5,Small Certificated Carriers
+LO,Polskie Linie Lotnicze,0,Foreign Carriers
+LP,Lan Peru Airlines,0,Foreign Carriers
+LR,Lacsa,0,Foreign Carriers
+LX,Swiss International Airlines,0,Foreign Carriers
+LY,El Al Israel Airlines Ltd.,0,Foreign Carriers
+M3,ABSA-Aerolinhas Brasileiras,0,Foreign Carriers
+M5,Kenmore Air Harbor,6,Commuter Carriers
+M6,Amerijet International,2,National Carriers
+MF,"Xiamen Airlines Co., Ltd.",0,Foreign Carriers
+MP,Martinair Holland N.V.,0,Foreign Carriers
+MQ,Envoy Air,3,Major Carriers
+MS,Egyptair,0,Foreign Carriers
+MU,China Eastern Airlines,0,Foreign Carriers
+MX,Breeze Aviation Group DBA  Breeze,2,National Carriers
+N0,"Norse Atlantic Airways,AS",0,Foreign Carriers
+N3,Vuela EL Salvador S.A. de C.V.,0,Foreign Carriers
+N8,National Air Cargo Group Inc d/ba National Airlines,2,National Carriers
+NC,Northern Air Cargo Inc.,2,National Carriers
+NEW,New England Airlines Inc.,6,Commuter Carriers
+NH,All Nippon Airways Co.,0,Foreign Carriers
+NIQ,AVCON JET MALTA LTD,0,Foreign Carriers
+NJQ,Romcargo Airline S.R.L,0,Foreign Carriers
+NK,Spirit Air Lines,3,Major Carriers
+NOS,Neos S.P.A,0,Foreign Carriers
+NZ,Air New Zealand,0,Foreign Carriers
+OG,Fly PLAY ehf,0,Foreign Carriers
+OH,PSA Airlines Inc.,2,National Carriers
+OO,SkyWest Airlines Inc.,3,Major Carriers
+OS,Austrian Airlines,0,Foreign Carriers
+OZ,Asiana Airlines Inc.,0,Foreign Carriers
+P3,Porter Airlines Inc. (PAI),0,Foreign Carriers
+PAF,Pathfinder Aviation,9,Commuter Carriers
+PD,Porter Airlines Limited (PACL),0,Foreign Carriers
+PFQ,Asia Pacific,1,Large Regional Carriers
+PO,Polar Air Cargo Airways,3,Major Carriers
+PP,Jet Aviation Business Jets AG,0,Foreign Carriers
+PR,Philippine Airlines Inc.,0,Foreign Carriers
+PT,Piedmont Airlines,2,National Carriers
+PTQ,Pontair Ltd.,0,Foreign Carriers
+PY,Surinam Airways Limited,0,Foreign Carriers
+Q5,40-Mile Air,5,Small Certificated Carriers
+Q6,"Vuela Aviacion, S.A.",0,Foreign Carriers
+QF,Qantas Airways Ltd.,0,Foreign Carriers
+QFX,Sparfell Malta Ltd,0,Foreign Carriers
+QK,Jazz Aviation LP,0,Foreign Carriers
+QR,Qatar Airways (Q.C.S.C),0,Foreign Carriers
+QT,Transportes Aereos Mercantiles Panamericanos S.A,0,Foreign Carriers
+QX,Horizon Air,2,National Carriers
+RJ,Alia-(The) Royal Jordanian,0,Foreign Carriers
+RV,Air Canada rouge LP,0,Foreign Carriers
+RVQ,"Reeve Air Alaska, LLC",6,Commuter Carriers
+S2,Star Marianas Air Inc.,6,Commuter Carriers
+S4,Sata Internacional,0,Foreign Carriers
+SI,Sierra Pacific Airlines,4,Medium Regional Carriers
+SK,Scandinavian Airlines Sys.,0,Foreign Carriers
+SN,Brussels Airlines N.V.,0,Foreign Carriers
+SNK,Spernak Airways Inc.,5,Small Certificated Carriers
+SQ,Singapore Airlines Ltd.,0,Foreign Carriers
+SV,Saudi Arabian Airlines Corp,0,Foreign Carriers
+SVW,"Global Jet Luxembourg, Sa",0,Foreign Carriers
+SWQ,Swiss Private Jet S.A.,0,Foreign Carriers
+SY,Sun Country Airlines d/b/a MN Airlines,3,Major Carriers
+TA,Taca International Airlines,0,Foreign Carriers
+TEQ,TAG Aviation (Malta) Ltd.,0,Foreign Carriers
+TI,Tropic Ocean Airways LLC,6,Commuter Carriers
+TIQ,Tyrolean Jet Service,0,Foreign Carriers
+TJ,Tradewind Aviation,6,Commuter Carriers
+TK,Turk Hava Yollari A.O.,0,Foreign Carriers
+TN,Air Tahiti Nui,0,Foreign Carriers
+TP,TAP-TAP Air Portugal,0,Foreign Carriers
+TS,Air Transat,0,Foreign Carriers
+U7,USA Jet Airlines Inc.,1,Large Regional Carriers
+UA,United Air Lines Inc.,3,Major Carriers
+UX,Air Europa,0,Foreign Carriers
+V8,Iliamna Air Taxi,5,Small Certificated Carriers
+VB,"Aeroenlaces Nacionales, S.A. de C.V. d/b/a VivaAerobus",0,Foreign Carriers
+VC,Via Airlines d/b/a Sterling Airways,6,Commuter Carriers
+VD,Vieques Air Link Inc.,6,Commuter Carriers
+VJT,VistaJet Limited,0,Foreign Carriers
+VS,Virgin Atlantic Airways,0,Foreign Carriers
+VXQ,Voluxis Limited,0,Foreign Carriers
+W2,FlexFlight AsP,0,Foreign Carriers
+W7,"Nealco Air Charter Services, Inc.  d/b/a  Watermakers Air",6,Commuter Carriers
+W8,Cargojet Airways Ltd.,0,Foreign Carriers
+WG,Sunwing Airlines Inc.,0,Foreign Carriers
+WGT,Volkswagen AirSevice GmbH dba Volkswagon,0,Foreign Carriers
+WI,Sky Lease Cargo,2,National Carriers
+WL,"Caribbean Sun Airlines, Inc. d/b/a World Atlantic Airlines",1,Large Regional Carriers
+WN,Southwest Airlines Co.,3,Major Carriers
+WRD,Ward Air,9,Commuter Carriers
+WS,Westjet,0,Foreign Carriers
+WST,Friday Harbor Seaplanes,6,Commuter Carriers
+WU,Western Air Ltd,0,Foreign Carriers
+X4,Air Excursions LLC,5,Small Certificated Carriers
+X5,"Junipogo, LLC",5,Small Certificated Carriers
+X7,Challenge Airlines (BE) S.A.,0,Foreign Carriers
+X9,Omni Air International LLC,2,National Carriers
+XE,Delux Public Charters d/b/a JSX,6,Commuter Carriers
+XL,Lan Ecuador,0,Foreign Carriers
+XP,TEM Enterprises dba  Avelo Airlines,2,National Carriers
+Y4,Concesionaria Vuela Compania De Aviacion SA de CV (Volaris),0,Foreign Carriers
+YB,"HARBOUR AIR LTD. D/B/A HARBOUR AIR SEAPLANES, WHISTLER AIR AND SALTSPRING AIR",0,Foreign Carriers
+YP,Air Premia,0,Foreign Carriers
+YR,"Grand Canyon Airlines, Inc. d/b/a Grand Canyon Airlines d/b/a Scenic Airlines",6,Commuter Carriers
+YV,Mesa Airlines Inc.,2,National Carriers
+YX,Republic Airline,3,Major Carriers
+Z0,Norse Atlantic UK Ltd,0,Foreign Carriers
+Z3Q,"PM Air, LLC",5,Small Certificated Carriers
+ZG,ZIPAIR Tokyo Inc.,0,Foreign Carriers
+ZPQ,"Silk Way Airlines, LLC",0,Foreign Carriers
+ZW,Air Wisconsin Airlines Corp,2,National Carriers
