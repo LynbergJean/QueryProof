@@ -1,6 +1,9 @@
-"""Download monthly flight files from the US Bureau of Transportation Statistics.
+"""Download the flight and ticket price files from the US Bureau of Transportation Statistics.
 
     python scripts/download_flights.py --year 2025 --months 1-12
+
+There is one flight file for each month and one ticket price file for each quarter.
+The government stopped making these ticket price files after June 2025.
 
 Files go to data/raw/ and are skipped if already there. Each file's checksum is
 compared with data/checksums.json, so you know if the government has revised a
@@ -17,10 +20,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
 CHECKSUMS = ROOT / "data" / "checksums.json"
-URL = (
-    "https://transtats.bts.gov/PREZIP/"
-    "On_Time_Reporting_Carrier_On_Time_Performance_1987_present_{year}_{month}.zip"
-)
+SITE = "https://transtats.bts.gov/PREZIP/"
+LAST_FARES = (2025, 2)
+
+
+def flight_files(year: int, months: list[int]) -> dict[str, str]:
+    """Our name for each monthly flight file, and its address."""
+    source = "On_Time_Reporting_Carrier_On_Time_Performance_1987_present"
+    return {f"flights_{year}_{m:02d}.zip": f"{SITE}{source}_{year}_{m}.zip" for m in months}
+
+
+def fare_files(year: int, months: list[int]) -> dict[str, str]:
+    """The same for the quarterly ticket price files that cover those months."""
+    source = "Origin_and_Destination_Survey_DB1BMarket"
+    quarters = sorted({(month + 2) // 3 for month in months})
+    return {
+        f"fares_{year}_q{q}.zip": f"{SITE}{source}_{year}_{q}.zip"
+        for q in quarters if (year, q) <= LAST_FARES
+    }
 
 
 def parse_months(text: str) -> list[int]:
@@ -59,11 +76,12 @@ def main() -> None:
 
     RAW.mkdir(parents=True, exist_ok=True)
     known = json.loads(CHECKSUMS.read_text()) if CHECKSUMS.exists() else {}
-    for month in args.months:
-        target = RAW / f"flights_{args.year}_{month:02d}.zip"
+    files = flight_files(args.year, args.months) | fare_files(args.year, args.months)
+    for name, url in files.items():
+        target = RAW / name
         if not target.exists():
-            print(f"Downloading {target.name}")
-            download(URL.format(year=args.year, month=month), target)
+            print(f"Downloading {name}")
+            download(url, target)
         digest = sha256(target)
         if args.update_checksums:
             known[target.name] = digest
