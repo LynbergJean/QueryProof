@@ -24,8 +24,6 @@ def is_number(value) -> bool:
 def same_number(right, given) -> bool:
     if float(right).is_integer():
         return float(given) == float(right)
-    # The agent may round, so accept a value that is right to the number of
-    # decimal places it chose. It must keep at least one.
     text = f"{given:f}" if isinstance(given, Decimal) else repr(given)
     places = len(text.partition(".")[2]) if "e" not in text else 6
     return places >= 1 and abs(float(given) - float(right)) <= 0.5 * 10**-places + 1e-9
@@ -93,8 +91,6 @@ def result_matches(
     for extra in [[i] for i in optional] or [[]]:
         columns = sorted(required + extra)
         months = [right.columns[i] == "MONTH" for i in columns]
-        # Pair each golden column with every agent column holding the same values,
-        # then check that some pairing also lines the rows up correctly.
         pairs = [
             [
                 j for j in range(len(given.columns))
@@ -126,10 +122,8 @@ def unsupported_numbers(text: str, question: str, result: Result) -> list[str]:
                 known |= {float(value.year), float(value.month), float(value.day)}
             elif value is not None:
                 known |= {float(n) for n in re.findall(r"\d+\.?\d*", str(value))}
-    # The year of the data, the 15-minute rule and the row count are always fair to mention.
     known |= {2025.0, 15.0, float(len(result.rows))}
     missing = []
-    # Digits inside a word, such as N495HA or 737-8, are names and not amounts.
     for match in re.finditer(r"(?<![\w.-])\d[\d,]*(?:\.\d+)?(?![\w-])", text):
         number = match.group().rstrip(",")
         places = len(number.partition(".")[2])

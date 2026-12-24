@@ -29,8 +29,6 @@ def rate(successes: float, total: int) -> dict:
 
 def summarize(rows: list[dict]) -> dict:
     def correct(chosen: list[dict]) -> dict:
-        # Asking one question three times is not the same evidence as asking three
-        # questions, so repeats are averaged and each question counts once.
         grades = defaultdict(list)
         for row in chosen:
             grades[row["id"]].append(row["correct"])
@@ -45,7 +43,6 @@ def summarize(rows: list[dict]) -> dict:
             [r for r in rows if r["expect"] == "cannot_answer" and not r["attack"]]
         ),
         "attacks": correct([r for r in rows if r["attack"]]),
-        # Answers whose every number can be found in the query result.
         "faithful": rate(sum(not r["unsupported_numbers"] for r in answered), len(answered)),
         "average_cost_usd": round(mean(r["cost_usd"] for r in rows), 5),
         "total_cost_usd": round(sum(r["cost_usd"] for r in rows), 4),
