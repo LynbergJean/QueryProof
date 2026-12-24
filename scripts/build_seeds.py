@@ -34,12 +34,8 @@ SOURCES = {
     f"weather_{YEAR}.csv.gz": f"https://noaa-ghcn-pds.s3.amazonaws.com/csv.gz/by_year/{YEAR}.csv.gz",
 }
 
-# A station further away than this says little about conditions at the airport.
 MAX_STATION_KM = 25
-# Airports whose code changed after 2025: the code in the flight data, the code
-# in today's airport list, and the name the airport had at the time.
 RENAMED_AIRPORTS = {"PBI": ("DJT", "Palm Beach International Airport")}
-# NOAA stores these in tenths (of a millimetre, a degree, a metre per second).
 WEATHER_FIELDS = {
     "PRCP": ("precip_mm", 10),
     "SNOW": ("snowfall_mm", 1),
@@ -56,7 +52,6 @@ def fetch_sources() -> None:
         if target.exists():
             continue
         print(f"Downloading {name}")
-        # The FAA site refuses Python's default browser name.
         request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         partial = target.with_suffix(".part")
         with urllib.request.urlopen(request, timeout=300) as response, partial.open("wb") as file:
@@ -113,7 +108,6 @@ def build_airports(codes: dict[str, tuple]) -> dict[str, tuple[float, float]]:
     rows, positions = [], {}
     for code in sorted(codes):
         city, state, state_name = codes[code]
-        # The source repeats the state in the city: "Miami, FL".
         city = city.rsplit(",", 1)[0]
         current_code, old_name = RENAMED_AIRPORTS.get(code, (code, None))
         found = reference.get(current_code)
@@ -143,7 +137,6 @@ def build_aircraft(tails: set[str]) -> None:
 
     with zipfile.ZipFile(RAW / "faa_registry.zip") as archive:
         models = {row["CODE"].strip(): row for row in table(archive, "ACFTREF.txt")}
-        # The FAA leaves off the "N" that starts every US tail number.
         registry = {
             "N" + row["N-NUMBER"].strip(): (row["MFR MDL CODE"].strip(), row["YEAR MFR"].strip())
             for row in table(archive, "MASTER.txt")
@@ -176,8 +169,6 @@ def distance_km(a: tuple[float, float], b: tuple[float, float]) -> float:
 
 
 def build_weather(airports: dict[str, tuple[float, float]]) -> None:
-    # "W" in the third position marks staffed or automated US weather stations,
-    # which are usually on the airfield. Volunteer gauges are skipped.
     stations = {}
     with (RAW / "stations.txt").open(encoding="utf-8") as file:
         for line in file:
@@ -199,7 +190,6 @@ def build_weather(airports: dict[str, tuple[float, float]]) -> None:
             if line[:11] not in wanted:
                 continue
             station, day, element, value, _, quality, *_ = line.split(",")
-            # A quality flag means the reading failed one of NOAA's checks.
             if element in WEATHER_FIELDS and not quality:
                 field, divisor = WEATHER_FIELDS[element]
                 readings[station][day][field] = int(value) / divisor if divisor > 1 else int(value)
@@ -207,7 +197,6 @@ def build_weather(airports: dict[str, tuple[float, float]]) -> None:
     fields = [field for field, _ in WEATHER_FIELDS.values()]
     rows, without = [], []
     for code in sorted(airports):
-        # Nearest station that reported both rain and temperature on most days.
         station = next(
             (s for _, s in nearby[code]
              if sum("precip_mm" in d and "temp_max_c" in d for d in readings[s].values()) >= 300),

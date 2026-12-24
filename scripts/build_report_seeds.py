@@ -35,7 +35,6 @@ from download_flights import download
 YEAR = 2025
 SITE = "https://transtats.bts.gov/"
 
-# Our table: the code that names the report on the site, and the columns to keep.
 REPORTS = {
     "segment_traffic": (
         "FMG",
@@ -103,11 +102,9 @@ REPORTS = {
         "mishandled_wchr_sctr enplaned_wchr_sctr",
     ),
 }
-# Too big to keep as plain text.
 COMPRESSED = {"segment_traffic", "market_traffic"}
 OUR_NAMES = {"unique_carrier": "carrier_code", "class": "service_class"}
 
-# Lists that explain the government's codes. The site scrambles their names.
 LOOKUPS = {
     "aircraft_types.csv": "Y_NVePeNSg_glcR",
     "aircraft_groups.csv": "Y_NVePeNSg_Tebhc",
@@ -128,7 +125,6 @@ def fetch_report(table: str) -> Rows:
         cookies = urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
         browser = urllib.request.build_opener(cookies)
         form = browser.open(page, timeout=120).read().decode("utf-8", "replace")
-        # The hidden fields prove to the site that the request came from its form.
         hidden = re.findall(r'name="(__\w+)"[^>]*value="([^"]*)"', form)
         answers = {name: html.unescape(value) for name, value in hidden}
         fields = re.findall(r'<input id="(\w+)" type="checkbox"', form)
@@ -167,7 +163,6 @@ def write_seed(name: str, header: list[str], rows) -> None:
         writer.writerow(row)
     data = text.getvalue().encode()
     if name in COMPRESSED:
-        # A fixed time stamp, so the same data always gives the same file.
         (SEED / f"{name}.csv.gz").write_bytes(gzip.compress(data, mtime=0))
     else:
         (SEED / f"{name}.csv").write_bytes(data)
@@ -204,7 +199,6 @@ def write_carriers(reports: dict[str, Rows]) -> None:
             code = row["UNIQUE_CARRIER"]
             names[code] = row.get("UNIQUE_CARRIER_NAME") or names.get(code, "")
             if row.get("CARRIER_GROUP_NEW"):
-                # One airline moved group during the year. Keep the last one reported.
                 when = int(row.get("MONTH") or 3 * int(row.get("QUARTER") or 0))
                 latest[code] = max(latest.get(code, (0, "")), (when, row["CARRIER_GROUP_NEW"]))
     write_seed(

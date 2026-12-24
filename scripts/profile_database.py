@@ -17,10 +17,9 @@ import oracledb
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from queryproof.config import ORACLE_DSN, OWNER, secret  # noqa: E402
-from queryproof.semantic import PROFILE, read_schema  # noqa: E402
+from queryproof.config import ORACLE_DSN, OWNER, secret
+from queryproof.semantic import PROFILE, read_schema
 
-# Columns with this many different values or fewer have them all listed.
 LIST_UP_TO = 20
 
 
@@ -31,7 +30,6 @@ def plain(value):
 
 
 def profile_table(cursor: oracledb.Cursor, table: str, columns: dict[str, str]) -> dict:
-    # One pass over the table measures every column at once.
     measures = ", ".join(
         f"count({c}), count(distinct {c}), min({c}), max({c})" for c in columns
     )

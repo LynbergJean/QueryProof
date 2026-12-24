@@ -28,11 +28,10 @@ import oracledb
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from build_seeds import clean_tail  # noqa: E402
-from download_flights import fare_files, flight_files, parse_months  # noqa: E402
-from queryproof.config import ORACLE_DSN, OWNER, READER, secret  # noqa: E402
+from build_seeds import clean_tail
+from download_flights import fare_files, flight_files, parse_months
+from queryproof.config import ORACLE_DSN, OWNER, READER, secret
 
-# Small tables, loaded from data/seed/. A table comes after the ones it refers to.
 SEEDS = [
     "airlines", "airports", "aircraft", "airport_weather",
     "carriers", "airport_directory", "aircraft_types", "runways",
@@ -48,7 +47,6 @@ def text(value: str) -> str | None:
 
 
 def whole(value: str) -> int | None:
-    # The source writes whole numbers as "12.00".
     return int(float(value)) if value else None
 
 
@@ -62,7 +60,6 @@ def number(value: str) -> int | float | None:
     return float(value) if "." in value else int(value)
 
 
-# Our column name, the name in the source file, and how to convert it.
 FLIGHT_COLUMNS = [
     ("flight_date", "FlightDate", date),
     ("carrier_code", "Reporting_Airline", text),
@@ -134,8 +131,6 @@ def create_accounts() -> None:
             "default tablespace users quota unlimited on users"
         )
         cursor.execute(f"grant create session, create table, create sequence to {OWNER}")
-        # READ ONLY makes Oracle itself refuse any change from this account,
-        # whatever privileges it might be given later by mistake.
         cursor.execute(
             f'create user {READER} identified by "{secret("QP_READER_PASSWORD")}" read only'
         )
@@ -222,16 +217,13 @@ def main() -> None:
         run_script(cursor, ROOT / "db" / "schema_reports.sql")
         for table in SEEDS:
             load_seed(connection, table)
-        # Two at a time, because Oracle Free uses at most two processor cores.
         with ProcessPoolExecutor(2) as pool:
             for (_, path), count in zip(files, pool.map(load_file, *zip(*files)), strict=True):
                 print(f"  {path.name}: {count:,} rows")
         print("Building indexes and statistics")
         run_script(cursor, ROOT / "db" / "indexes.sql")
-        # Oracle uses these statistics to choose a fast way to run each query.
         cursor.callproc("dbms_stats.gather_schema_stats", [OWNER])
         for table in [*SEEDS, *BIG_TABLES]:
-            # READ, unlike SELECT, does not allow locking rows.
             cursor.execute(f"grant read on {table} to {READER}")
         cursor.execute("select round(sum(bytes) / power(1024, 3), 2) from user_segments")
         size = cursor.fetchone()[0]

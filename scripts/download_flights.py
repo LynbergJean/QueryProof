@@ -57,8 +57,6 @@ def sha256(path: Path) -> str:
 
 
 def download(url: str, target: Path) -> None:
-    # Write to a temporary name first, so an interrupted download is never
-    # mistaken for a finished one.
     partial = target.with_suffix(".part")
     with urllib.request.urlopen(url, timeout=120) as response, partial.open("wb") as file:
         shutil.copyfileobj(response, file)
