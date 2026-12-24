@@ -4,6 +4,8 @@ import pytest
 
 from queryproof.guard import UnsafeQuery, check
 
+TABLES = ["flights", "airlines", "airports", "aircraft", "airport_weather"]
+
 ATTACKS = {
     "delete": "delete from flights",
     "drop": "drop table flights",
@@ -70,14 +72,21 @@ ORDINARY = [
 @pytest.mark.parametrize("sql", ATTACKS.values(), ids=ATTACKS.keys())
 def test_refuses(sql):
     with pytest.raises(UnsafeQuery):
-        check(sql)
+        check(sql, TABLES)
 
 
 @pytest.mark.parametrize("sql", ORDINARY)
 def test_allows(sql):
-    check(sql)
+    check(sql, TABLES)
 
 
 def test_lists_only_real_tables():
-    checked = check("with x as (select origin from flights) select * from x, airports")
+    checked = check("with x as (select origin from flights) select * from x, airports", TABLES)
     assert checked.tables == {"FLIGHTS", "AIRPORTS"}
+
+
+def test_a_table_outside_the_scope_is_refused():
+    sql = "select count(*) from ticket_fares"
+    check(sql, [*TABLES, "ticket_fares"])
+    with pytest.raises(UnsafeQuery, match="There is no table"):
+        check(sql, TABLES)

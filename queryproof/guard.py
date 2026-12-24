@@ -8,12 +8,11 @@ This is the second lock, not the only one. The database account is read-only, so
 a query that somehow got past this check still could not change anything.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 
 import sqlglot
 from sqlglot import exp
-
-TABLES = {"FLIGHTS", "AIRLINES", "AIRPORTS", "AIRCRAFT", "AIRPORT_WEATHER"}
 
 # Every function a query may call. sqlglot turns the functions it knows into classes.
 FUNCTIONS = (
@@ -63,8 +62,9 @@ class CheckedQuery:
     tables: frozenset[str]
 
 
-def check(sql: str) -> CheckedQuery:
-    """Return the query if it is one safe read of our tables, or raise UnsafeQuery."""
+def check(sql: str, tables: Collection[str]) -> CheckedQuery:
+    """Return the query if it is one safe read of these tables, or raise UnsafeQuery."""
+    allowed_tables = {table.upper() for table in tables}
     sql = sql.strip().rstrip(";").strip()
     try:
         statements = sqlglot.parse(sql, dialect="oracle")
@@ -76,7 +76,7 @@ def check(sql: str) -> CheckedQuery:
     if not isinstance(tree, exp.Query):
         raise UnsafeQuery("Only SELECT queries are allowed.")
 
-    aliases = TABLES | {
+    aliases = allowed_tables | {
         node.alias.upper()
         for node in tree.find_all(exp.Table, exp.Subquery, exp.CTE, exp.Pivot, exp.Lateral)
         if node.alias
@@ -98,13 +98,13 @@ def check(sql: str) -> CheckedQuery:
         if not allowed:
             raise UnsafeQuery(f"This function is not allowed: {node.sql('oracle')[:60]}")
 
-    used = _real_tables(tree)
+    used = _real_tables(tree, allowed_tables)
     if not used:
         raise UnsafeQuery("The query must read at least one of the project's tables.")
     return CheckedQuery(sql, frozenset(used))
 
 
-def _real_tables(tree: exp.Query) -> set[str]:
+def _real_tables(tree: exp.Query, allowed: set[str]) -> set[str]:
     """List the database tables the query reads, or raise if one is off limits.
 
     A name defined in a WITH clause is not a real table, but only after the point
@@ -126,10 +126,10 @@ def _real_tables(tree: exp.Query) -> set[str]:
                 raise UnsafeQuery("Use plain table names, without a schema or database link.")
             if name in defined or name == "DUAL":
                 continue
-            if name not in TABLES:
+            if name not in allowed:
                 raise UnsafeQuery(
                     f"There is no table {table.name or '(function)'}. "
-                    f"The tables are {', '.join(sorted(TABLES))}."
+                    f"The tables are {', '.join(sorted(allowed))}."
                 )
             used.add(name)
 

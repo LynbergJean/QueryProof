@@ -1,6 +1,7 @@
 """Run checked queries as the read-only user, with limits on time and size."""
 
 import time
+from collections.abc import Collection
 from dataclasses import dataclass
 
 import oracledb
@@ -25,9 +26,10 @@ class Result:
 
 
 class Database:
-    """A small pool of read-only connections."""
+    """A small pool of read-only connections that can see only the given tables."""
 
-    def __init__(self, size: int = 2):
+    def __init__(self, tables: Collection[str], size: int = 2):
+        self.tables = tables
         self._pool = oracledb.create_pool(
             user=READER,
             password=secret("QP_READER_PASSWORD"),
@@ -47,7 +49,7 @@ class Database:
 
     def run(self, sql: str, max_rows: int = MAX_ROWS) -> Result:
         """Check and run one query. Raises UnsafeQuery or QueryFailed."""
-        checked = check(sql)
+        checked = check(sql, self.tables)
         started = time.perf_counter()
         try:
             with self._pool.acquire() as connection, connection.cursor() as cursor:
