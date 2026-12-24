@@ -23,7 +23,6 @@ import yaml
 from .config import OWNER, ROOT
 
 Scope = Literal["core", "all"]
-# Later files add to earlier ones. A topic with the same name replaces the earlier one.
 SCOPES: dict[Scope, tuple[str, ...]] = {
     "core": ("model.yaml",),
     "all": ("model.yaml", "reports.yaml"),

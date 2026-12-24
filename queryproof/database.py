@@ -43,8 +43,6 @@ class Database:
     @staticmethod
     def _prepare(connection: oracledb.Connection, _tag) -> None:
         connection.call_timeout = TIMEOUT_SECONDS * 1000
-        # Lets queries say "flights" instead of "queryproof.flights", which the
-        # guard relies on when it refuses every name that includes a schema.
         connection.current_schema = OWNER
 
     def run(self, sql: str, max_rows: int = MAX_ROWS) -> Result:
@@ -58,7 +56,6 @@ class Database:
                 rows = cursor.fetchmany(max_rows + 1)
                 columns = [column.name for column in cursor.description]
         except oracledb.Error as error:
-            # The first line has the ORA- code and reason; the rest is a help link.
             raise QueryFailed(str(error).splitlines()[0]) from error
         return Result(
             columns, rows[:max_rows], len(rows) > max_rows, time.perf_counter() - started

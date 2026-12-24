@@ -2,11 +2,6 @@
 
 from .models import Usage
 
-# Per million tokens: input, cached input, cache write, output.
-# Gemini: https://aistudio.google.com/docs/pricing on 2026-12-23. These models are
-#   free within Google's free tier; the prices are what a paid account is charged.
-# Claude: https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-10.
-#   The Haiku price applies to prompts of up to 100,000 tokens.
 PRICES = {
     "gemini-helium": (1.50, 0.075, 0, 7.50),
     "gemini-4-hydrogen": (1.50, 0.075, 0, 7.50),

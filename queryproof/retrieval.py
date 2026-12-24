@@ -14,11 +14,8 @@ from collections import Counter
 
 from .semantic import Guide, Topic
 
-# How quickly repeated words stop adding to the score, and how much long topics
-# are held back. These are the usual starting values.
 K1 = 1.5
 B = 0.75
-# A match in a title or synonym says more than a match in the running text.
 NAME_WEIGHT = 3
 
 STOP_WORDS = set(
@@ -39,7 +36,6 @@ def words(text: str) -> list[str]:
             if word.endswith(ending) and len(word) - len(ending) >= 3:
                 word = word[: -len(ending)]
                 break
-        # "cancelled" and "stopping" leave a doubled letter behind.
         if len(word) > 3 and word[-1] == word[-2]:
             word = word[:-1]
         found.append(word)

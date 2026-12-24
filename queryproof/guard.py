@@ -14,33 +14,25 @@ from dataclasses import dataclass
 import sqlglot
 from sqlglot import exp
 
-# Every function a query may call. sqlglot turns the functions it knows into classes.
 FUNCTIONS = (
-    # Numbers
     exp.Abs, exp.Acos, exp.Asin, exp.Atan2, exp.Ceil, exp.Cos, exp.Exp, exp.Floor,
     exp.Greatest, exp.Least, exp.Ln, exp.Log, exp.Nanvl, exp.Pow, exp.Round, exp.Sign,
     exp.Sin, exp.Sqrt, exp.Tan, exp.Trunc, exp.WidthBucket,
-    # Totals and averages
     exp.AnyValue, exp.ApproxDistinct, exp.Avg, exp.Corr, exp.Count, exp.CovarPop,
     exp.CovarSamp, exp.GroupConcat, exp.Grouping, exp.GroupingId, exp.Max, exp.Median,
     exp.Min, exp.PercentileCont, exp.PercentileDisc, exp.RegrSlope, exp.Stddev,
     exp.StddevPop, exp.StddevSamp, exp.Sum, exp.Variance, exp.VariancePop,
-    # Ranking and comparing rows
     exp.CumeDist, exp.DenseRank, exp.FirstValue, exp.Lag, exp.LastValue, exp.Lead,
     exp.NthValue, exp.Ntile, exp.PercentRank, exp.Rank, exp.RowNumber,
-    # Logic and conversion
     exp.And, exp.Case, exp.Cast, exp.Coalesce, exp.DecodeCase, exp.Exists, exp.If,
     exp.Nullif, exp.Nvl2, exp.Or, exp.ToChar, exp.ToNumber, exp.Xor,
-    # Dates
     exp.AddMonths, exp.CurrentDate, exp.CurrentTimestamp, exp.DateStrToDate,
     exp.DateTrunc, exp.Extract, exp.LastDay, exp.MonthsBetween, exp.NextDay,
     exp.StrToDate, exp.StrToTime, exp.Systimestamp,
-    # Text
     exp.Concat, exp.Initcap, exp.Length, exp.Lower, exp.Pad, exp.RegexpCount,
     exp.RegexpInstr, exp.RegexpLike, exp.RegexpReplace, exp.RegexpSubstr, exp.Replace,
     exp.StrPosition, exp.Substring, exp.Translate, exp.Trim, exp.Upper,
 )
-# Functions it does not know stay as plain names, so they are listed separately.
 FUNCTION_NAMES = {
     "BITAND", "NUMTODSINTERVAL", "NUMTOYMINTERVAL", "RATIO_TO_REPORT", "REMAINDER",
     "STATS_MODE", "TO_DSINTERVAL", "TRUNC",
@@ -85,10 +77,8 @@ def check(sql: str, tables: Collection[str]) -> CheckedQuery:
         if isinstance(node, FORBIDDEN):
             raise UnsafeQuery("Only reading is allowed. Remove anything that writes or locks.")
         if isinstance(node, exp.Dot):
-            # package.function(), such as DBMS_LOCK.SLEEP()
             raise UnsafeQuery("Calling database packages is not allowed.")
         if isinstance(node, exp.Column):
-            # Some package calls need no brackets, so they look like table.column.
             if node.table and (node.table.upper() not in aliases or node.args.get("db")):
                 raise UnsafeQuery(f"{node.sql()} does not belong to a table in the query.")
         if isinstance(node, (exp.Anonymous, exp.AnonymousAggFunc)):
@@ -134,7 +124,6 @@ def _real_tables(tree: exp.Query, allowed: set[str]) -> set[str]:
             used.add(name)
 
     for cte in top_with.expressions if top_with else []:
-        # Oracle lets a WITH query read itself only if it lists its columns.
         if cte.args["alias"].columns:
             defined.add(cte.alias.upper())
         inspect(cte.this)

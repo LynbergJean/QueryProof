@@ -28,7 +28,6 @@ Mode = Literal["explore", "full", "search"]
 MODES: tuple[Mode, ...] = ("explore", "full", "search")
 DEFAULT_MODEL = "gemini-helium"
 MAX_TURNS = 12
-# The model sees this many rows. A person can still see every row returned.
 ROWS_SHOWN = 50
 
 RULES = """\
@@ -165,7 +164,6 @@ class Agent:
         }
         knowledge = {"explore": "", "full": guide.full_text, "search": guide.summary}
         self.tools = [RUN_SQL, *tools[mode]]
-        # The same for every question, so the API can reuse it from its cache.
         self.system = f"{RULES}\n\n{knowledge[mode]}".strip()
 
     def ask(self, question: str) -> Answer:
@@ -211,7 +209,6 @@ class Agent:
         if reply.final["status"] != "answered":
             answer.status = reply.final["status"]
             return
-        # The answer must rest on a query that ran, so a made-up one is a failure.
         try:
             answer.result = results.get(answer.sql) or self.database.run(answer.sql or "")
             answer.status = "answered"

@@ -66,7 +66,7 @@ class Reply:
 
 
 class Conversation(Protocol):
-    waited: float  # seconds spent pacing, which is not the model's fault
+    waited: float
 
     def ask(self, text: str) -> Reply: ...
     def answer_tools(self, results: list[ToolResult]) -> Reply: ...
@@ -135,7 +135,6 @@ class ClaudeConversation:
             response = self._client.messages.create(messages=self._messages, **self._settings)
         except anthropic.RateLimitError as error:
             raise LimitReached(str(error)) from error
-        # Reasoning has to go back unchanged, so keep the whole reply.
         self._messages.append({"role": "assistant", "content": response.content})
         usage = Usage(
             fresh_input=response.usage.input_tokens,
@@ -163,7 +162,6 @@ class GeminiConversation:
             "generation_config": {
                 "max_output_tokens": MAX_OUTPUT_TOKENS, "thinking_level": effort
             },
-            # Keep the conversation here and not on Google's servers.
             "store": False,
         }
 
@@ -183,12 +181,9 @@ class GeminiConversation:
         try:
             response = self._client.interactions.create(input=self._history, **self._settings)
         except Exception as error:
-            # Google's library does not offer its rate limit error for import, so
-            # look for HTTP status 429, "too many requests".
             if getattr(error, "status_code", None) == 429:
                 raise LimitReached(str(error)) from error
             raise
-        # Reasoning has to go back unchanged, so keep every step.
         self._history += [step.model_dump() for step in response.steps or []]
         usage = self._usage(response.usage)
         calls = [
@@ -207,7 +202,6 @@ class GeminiConversation:
         if usage is None:
             return Usage()
         read, cached = usage.total_input_tokens or 0, usage.total_cached_tokens or 0
-        # Everything that is not input is output, and that includes reasoning.
         return Usage(read - cached, cached, 0, (usage.total_tokens or 0) - read)
 
 
@@ -229,7 +223,6 @@ class ModelClient:
         if not os.environ.get(key):
             raise SystemExit(f"{model} needs {key}. Add it to .env.")
         if is_gemini(model):
-            # Eight tries take about two minutes, long enough for a per-minute limit to clear.
             retry = gemini_types.HttpRetryOptions(attempts=8)
             return genai.Client(
                 api_key=os.environ[key],
