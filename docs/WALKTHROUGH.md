@@ -235,3 +235,20 @@ clearly worse than the last saved one. That stops a *regression* (a change that 
 something that used to work). You can also start it by hand from the Actions tab. If a free
 account runs out of requests, start it again the next day with the same choices and it
 carries on.
+
+## Part 7: the backend
+
+The backend is a web server around everything above, built with FastAPI. Start it with
+`uv run uvicorn queryproof.api.main:create_app --factory --reload`, then open
+http://localhost:8000/docs to see every address and try it.
+
+**`queryproof/api/main.py`** builds the server.
+- Look at: `create_app`. It is a function, so each test can build its own copy. `--factory` tells
+  uvicorn, the program that runs the server, to call it.
+
+**`queryproof/api/routes/`** holds the addresses, called *routes*. Each file covers one subject.
+- `health.py` answers "is the server up?" Hosting services visit an address like this and
+  restart the app if it stops answering.
+
+**`tests/api/test_server.py`** visits `/health` without starting a real server and checks the
+reply.
