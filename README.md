@@ -1,6 +1,6 @@
 # QueryProof
 
-Ask a question about US flights in plain English. An AI agent writes the Oracle SQL,
+Ask a question about US air travel in plain English. An AI agent writes the Oracle SQL,
 checks it, runs it read-only and answers. An eval suite measures how often the answer
 is right.
 
@@ -16,24 +16,35 @@ flowchart LR
     A --> P[Answer, with its SQL]
 ```
 
-- **Data:** 7,001,619 US flights from 2025, joined to airlines, airports, aircraft and
-  daily weather. 1.7 GB in Oracle AI Database Free, which allows 12 GB.
+- **Data:** 21 tables and about 24 million rows of real government data for 2025: every
+  flight, ticket prices, passengers, fuel, airline finances, staff, fleets, lost bags and
+  daily weather. 3.1 GB in Oracle AI Database Free, which allows 12 GB.
+  [Every table's source is listed](docs/DATA_SOURCES.md).
 - **Semantic layer:** a saved guide to what the data means, so the agent doesn't have
   to rediscover the schema for each question.
 - **Safety:** model-written SQL is untrusted. It is parsed and checked against an
   allow-list, then run by an account that Oracle holds to reading only.
-- **Evals:** 75 golden questions, including vague, unanswerable and hostile ones.
+- **Two sizes:** the same agent runs on all 21 tables or on a core of five, so the evals can
+  show what a bigger, messier database costs in accuracy.
+- **Evals:** 140 golden questions, including vague, unanswerable and hostile ones.
   Answers are graded by comparing data, and scores come with error ranges.
 
 ## Scores
 
-The guide search finds 94.3% of the topics a question needs, measured on 58 questions
-(`evals/runs/*_retrieval_all.json`).
+How many of the guide topics a question needs does the search find?
+
+| Database | Topics in the guide | Questions | Topics found |
+| --- | --- | --- | --- |
+| Core, 5 tables | 10 | 58 | 94.3% |
+| Full, 21 tables | 29 | 109 | 93.0% |
+
+The saved runs are `evals/runs/*_retrieval_core_all.json` and
+`evals/runs/*_retrieval_all_all.json`.
 
 ## Run it
 
 You need [Docker](https://docs.docker.com/get-docker/) and
-[uv](https://docs.astral.sh/uv/). The download is about 350 MB.
+[uv](https://docs.astral.sh/uv/). The download is about 550 MB.
 
 ```sh
 cp .env.example .env                        # then choose your own passwords
@@ -75,6 +86,7 @@ uv run python -m evals.retrieval                  # free
 uv run python -m evals.run --mode explore         # no guide: the baseline
 uv run python -m evals.run --mode search          # with the guide
 uv run python -m evals.run --requests-per-minute 5   # for a free account
+uv run python -m evals.run --scope core           # only the first five tables
 uv run python -m evals.compare evals/runs/BEFORE.json evals/runs/AFTER.json
 ```
 
@@ -85,9 +97,11 @@ the next day and it carries on.
 
 ## Data sources
 
+[docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) links every table to its official source.
+
 | Data | Source | Terms |
 | --- | --- | --- |
-| Flights | [US Bureau of Transportation Statistics](https://www.transtats.bts.gov/Tables.asp?QO_VQ=EFD) | US government work |
+| Flights, tickets, traffic, finances, staff, fleets and bags | [US Bureau of Transportation Statistics](https://www.transtats.bts.gov/) | US government work |
 | Aircraft | [FAA registry](https://www.faa.gov/licenses_certificates/aircraft_certification/aircraft_registry/releasable_aircraft_download) | US government data |
 | Weather | [NOAA GHCN-Daily](https://registry.opendata.aws/noaa-ghcn/), with units converted | CC0; NOAA asks to be credited |
-| Airports | [OurAirports](https://ourairports.com/data/) | Public domain |
+| Airports and runways | [OurAirports](https://ourairports.com/data/) | Public domain |
