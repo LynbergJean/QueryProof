@@ -16,7 +16,7 @@ from .repositories.queries import QueryRepository
 from .settings import Settings
 from .store import make_pool
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("queryproof.api.worker")
 AT_ONCE = 2
 POLL_SECONDS = 1
 RETRY_SECONDS = 5
