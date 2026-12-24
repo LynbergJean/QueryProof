@@ -46,7 +46,7 @@ class FakeDatabase:
         self.ran = []
 
     def run(self, sql):
-        check(sql)
+        check(sql, Guide().tables)
         if "no_such_column" in sql:
             raise QueryFailed("ORA-00904: invalid identifier")
         self.ran.append(sql)

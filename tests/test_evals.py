@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from evals.compare import changes
+from evals.compare import changes, keep_shared
 from evals.golden import Case
 from evals.run import Progress, grade, run_cases
 from evals.stats import rate, sign_test, summarize
@@ -55,6 +55,15 @@ def test_summary_and_comparison():
     assert summarize([good, bad])["accuracy"]["count"] == "0.5/1"
     assert summarize([good, bad | {"id": "r"}])["accuracy"]["count"] == "1/2"
     assert changes({"rows": [bad]}, {"rows": [good]}) == (["q"], [])
+
+
+def test_runs_on_different_scopes_are_compared_on_shared_questions():
+    shared = grade(QUESTION, answer(), [RIGHT])
+    core = {"scope": "core", "rows": [shared, shared | {"id": "core only", "correct": False}]}
+    everything = {"scope": "all", "rows": [shared, shared | {"id": "all only"}]}
+    keep_shared(core, everything)
+    assert [row["id"] for row in core["rows"] + everything["rows"]] == ["q", "q"]
+    assert core["summary"]["accuracy"]["count"] == "1/1"
 
 
 class FakeAgent:

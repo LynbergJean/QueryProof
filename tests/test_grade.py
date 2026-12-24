@@ -8,7 +8,10 @@ import pytest
 from evals.golden import load
 from evals.grade import result_matches, unsupported_numbers
 from queryproof.database import Database, Result
-from queryproof.semantic import Guide
+from queryproof.guard import check
+from queryproof.semantic import SCOPES, Guide
+
+EVERY_CASE = {case.id: case for scope in SCOPES for case in load(scope=scope)}.values()
 
 
 def table(columns, *rows):
@@ -67,17 +70,21 @@ def test_finds_numbers_the_data_does_not_support():
     assert unsupported_numbers(text, "What is the longest route?", result) == ["11.5"]
 
 
-def test_golden_dataset_is_well_formed():
-    cases, topics = load(), {topic.name for topic in Guide().topics}
+@pytest.mark.parametrize("scope", SCOPES)
+def test_golden_dataset_is_well_formed(scope):
+    cases, guide = load(scope=scope), Guide(scope)
+    topics = {topic.name for topic in guide.topics}
     assert len({case.id for case in cases}) == len(cases)
     for case in cases:
+        for sql in case.right_queries:
+            check(sql, guide.tables)
         assert case.split in ("dev", "test"), case.id
         assert (case.expect == "answered") == bool(case.sql and case.topics), case.id
         assert set(case.topics) <= topics, case.id
 
 
 @pytest.mark.db
-@pytest.mark.parametrize("case", [c for c in load() if c.sql], ids=lambda case: case.id)
+@pytest.mark.parametrize("case", [c for c in EVERY_CASE if c.sql], ids=lambda case: case.id)
 def test_golden_queries_run_and_match_themselves(case, database):
     for sql in case.right_queries:
         result = database.run(sql)
@@ -86,6 +93,6 @@ def test_golden_queries_run_and_match_themselves(case, database):
 
 @pytest.fixture(scope="module")
 def database():
-    database = Database()
+    database = Database(Guide().tables)
     yield database
     database.close()

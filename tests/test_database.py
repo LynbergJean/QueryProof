@@ -6,6 +6,7 @@ import pytest
 from queryproof.config import ORACLE_DSN, OWNER, READER, secret
 from queryproof.database import Database, QueryFailed
 from queryproof.guard import UnsafeQuery
+from queryproof.semantic import Guide
 
 pytestmark = pytest.mark.db
 
@@ -39,7 +40,7 @@ def test_account_cannot_do_harm(reader, sql):
 
 @pytest.fixture(scope="module")
 def database():
-    database = Database()
+    database = Database(Guide("core").tables)
     yield database
     database.close()
 
@@ -52,6 +53,11 @@ def test_long_results_are_cut(database):
 def test_guard_is_always_applied(database):
     with pytest.raises(UnsafeQuery):
         database.run("drop table flights")
+
+
+def test_scope_limits_what_can_be_read(database):
+    with pytest.raises(UnsafeQuery, match="There is no table"):
+        database.run("select count(*) from ticket_fares")
 
 
 def test_errors_explain_what_went_wrong(database):
