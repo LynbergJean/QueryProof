@@ -16,4 +16,6 @@ jobs:
       - name: Run every test, including the golden queries
         run: uv run pytest -q
       - name: Score the guide search
-        run: uv run python -m evals.retrieval --min-recall 90
+        run: |
+          uv run python -m evals.retrieval --scope core --min-recall 90
+          uv run python -m evals.retrieval --scope all --min-recall 90

@@ -1,5 +1,5 @@
 name: Set up the database
-description: Install the project, start Oracle and load the full year of flights
+description: Install the project, start Oracle and load every table
 runs:
   using: composite
   steps:
