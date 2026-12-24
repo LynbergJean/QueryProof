@@ -14,12 +14,13 @@ import csv
 import gzip
 import io
 import math
-import shutil
 import urllib.request
 import zipfile
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+
+from download_flights import download
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
@@ -53,10 +54,7 @@ def fetch_sources() -> None:
             continue
         print(f"Downloading {name}")
         request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        partial = target.with_suffix(".part")
-        with urllib.request.urlopen(request, timeout=300) as response, partial.open("wb") as file:
-            shutil.copyfileobj(response, file)
-        partial.rename(target)
+        download(request, target)
 
 
 def clean_tail(tail: str) -> str:
