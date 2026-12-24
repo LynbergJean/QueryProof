@@ -32,7 +32,7 @@ MAX_TURNS = 12
 ROWS_SHOWN = 50
 
 RULES = """\
-You answer questions about a database of US flights by writing Oracle SQL.
+You answer questions about a database of US air travel by writing Oracle SQL.
 
 Use run_sql to get data. It accepts one SELECT at a time and returns at most 200
 rows. Every number in your answer must come from a query result, not from memory.

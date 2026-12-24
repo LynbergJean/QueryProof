@@ -10,7 +10,7 @@ from .agent import DEFAULT_MODEL, MODES, Agent, show
 from .database import Database
 from .models import ModelClient
 from .pricing import PRICES
-from .semantic import Guide
+from .semantic import SCOPES, Guide
 
 
 def main() -> None:
@@ -18,10 +18,13 @@ def main() -> None:
     parser.add_argument("question")
     parser.add_argument("--model", choices=PRICES, default=DEFAULT_MODEL)
     parser.add_argument("--mode", choices=MODES, default="search")
+    parser.add_argument("--scope", choices=SCOPES, default="all", help="core is the first 5 tables")
     parser.add_argument("--show-steps", action="store_true", help="print every tool call")
     args = parser.parse_args()
 
-    answer = Agent(Database(), Guide(), ModelClient(args.model), mode=args.mode).ask(args.question)
+    guide = Guide(args.scope)
+    agent = Agent(Database(guide.tables), guide, ModelClient(args.model), mode=args.mode)
+    answer = agent.ask(args.question)
     if args.show_steps:
         for step in answer.steps:
             print(f"[{step.tool}] {next(iter(step.input.values()), '')}\n{step.output}\n")
