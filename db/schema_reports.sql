@@ -1,8 +1,3 @@
--- Sixteen more tables, from the reports airlines file with the US government.
--- They join to the first five by airline code, airport code and tail number.
--- Column names follow the government's files, so they are often terse, and units
--- differ between tables. semantic/reports.yaml says what each one means.
-
 create table carriers (
   carrier_code        varchar2(5)   constraint carriers_pk primary key,
   carrier_name        varchar2(100) not null,

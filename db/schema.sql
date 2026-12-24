@@ -1,8 +1,3 @@
--- The QueryProof data model: one large fact table (flights) and four small
--- tables that describe it. Column names in flights follow the source file from
--- the US Bureau of Transportation Statistics, because the agent has to cope
--- with a database it did not design.
-
 create table airlines (
   carrier_code  varchar2(3)   constraint airlines_pk primary key,
   airline_name  varchar2(100) not null
