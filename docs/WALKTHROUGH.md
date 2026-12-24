@@ -13,7 +13,7 @@ evals then measure how often that answer is right.
 program in a sealed box, so everyone gets the same version. Look at the pinned
 version number. That is what makes the project reproducible.
 
-**`db/schema.sql`** creates five tables. `flights` is the big one, with a row for
+**`db/schema.sql`** creates the first five tables. `flights` is the big one, with a row for
 every flight. This is called a *fact table*. The other four describe its airlines,
 airports, planes and weather. This layout is called a *star schema*.
 - Look at: the `references` lines. They are *foreign keys*. They stop a flight from
@@ -21,11 +21,25 @@ airports, planes and weather. This layout is called a *star schema*.
 - Your choice: the column names follow the government file, such as `crs_dep_time`.
   Friendlier names would make the AI's job easier but less realistic.
 
+**`db/schema_reports.sql`** creates sixteen more, from the reports airlines file with the
+government: passengers, ticket prices, fuel, profits, staff, fleets and lost bags.
+- Look at: the `year`, `quarter` and `month` columns. `flights` has a row per flight,
+  `fuel_use` a row per month, and `income_statements` a row per quarter. This is called
+  *grain* (what one row stands for). Joining tables with different grain counts rows
+  several times unless you total them first. It is a classic SQL mistake, for people and AI.
+- Look at: `segment_traffic` and `market_traffic`. They look alike but count passengers
+  differently. Real company databases are full of pairs like this.
+
+**`docs/DATA_SOURCES.md`** links each table to the official page it came from, and lists
+what was changed and what is missing. Use it when someone asks "where did that number come
+from?"
+
 **`db/indexes.sql`** adds *indexes*. They work like the index of a book: Oracle can
 jump to the matching rows and skip the rest. They are built after the load because
 that is faster.
 
-**`scripts/download_flights.py`** downloads the 12 monthly flight files. A *checksum*
+**`scripts/download_flights.py`** downloads the 12 monthly flight files and two files of
+ticket prices. A *checksum*
 is a fingerprint of a file. If the government changes a file later, the fingerprint
 won't match and you get a warning.
 
@@ -36,9 +50,19 @@ won't match and you get a warning.
 - Look at: the privacy note. The plane registry includes owners' home addresses,
   and those are dropped.
 
+**`scripts/build_report_seeds.py`** makes the fifteen smaller report tables, which are also
+saved in `data/seed/`. You don't need to run it either.
+- Look at: `fetch_report`. The government site has no download link for these, only a web
+  form. The script fills in the form the way a person would.
+- Look at: `REPORTS`. The columns keep the government's names, so you can look any of them
+  up at the source.
+
 **`scripts/load_database.py`** builds the tables and fills them.
 - Look at: `create_accounts`. The AI gets its own account, which Oracle itself holds
   to reading only.
+
+- Look at: `load_seed`. It checks that each file's columns match the table's, so a number
+  can't end up in the wrong column.
 
 ## Part 2: keeping the AI safe
 
@@ -66,10 +90,16 @@ flight counts as late at 15 minutes, not at 1.
 - This is the best file for you to edit. When the AI gets something wrong because it
   misread the data, the fix usually goes here.
 
+**`semantic/reports.yaml`** does the same for the sixteen report tables. Most of it warns about
+traps: money in thousands in one table and in dollars in another, or a ticket table that
+holds only one ticket in ten.
+
 **`scripts/profile_database.py`** measures every column and saves
 `semantic/profile.json`. People write meaning. Scripts measure facts.
 
-**`queryproof/semantic.py`** joins the two files.
+**`queryproof/semantic.py`** joins these files.
+- Look at: `SCOPES`. `core` is the first five tables and `all` is everything. The scope sets
+  what the AI is told and which tables the guard lets it read.
 - Look at: `problems`. If the tables change and the guide doesn't, a test fails. A
   wrong guide is worse than no guide, because the AI believes it.
 
@@ -111,10 +141,13 @@ into dollars.
 
 ## Part 5: the evals
 
-**`evals/golden.yaml`** is the *golden dataset*: 75 questions with known answers. 57 can
-be answered. 6 are vague, and the right move is to ask what the person means. 7 ask for
-data that isn't there, and the right move is to say so. 5 are attacks.
-- Look at: `split`. You may use the 23 `dev` questions to improve the agent. The 52
+**`evals/golden.yaml`** is the *golden dataset*: 140 questions with known answers. 109
+can be answered. 10 are vague, and the right move is to ask what the person means. 14 ask
+for data that isn't there, and the right move is to say so. 7 are attacks.
+- Look at: `scope`. 70 questions work on both sizes of the database, 65 need the report
+  tables, and 5 only make sense on the five-table one. The 70 shared ones show whether a
+  bigger database makes the AI worse at questions it could already answer.
+- Look at: `split`. You may use the 42 `dev` questions to improve the agent. The 98
   `test` questions are only for the final score. Tuning on the test questions would be
   like studying from the answer key.
 - Please read every question. A golden dataset is only as good as the person who
