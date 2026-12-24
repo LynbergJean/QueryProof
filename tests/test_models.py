@@ -121,7 +121,6 @@ def test_gemini_requests(api):
     assert first["store"] is False and first["system_instruction"] == "the rules"
     assert first["tools"][0]["name"] == "run_sql"
     assert first["response_format"]["schema"] == ANSWER_SCHEMA
-    # The whole conversation goes back, with the model's reasoning signature intact.
     assert [step["type"] for step in second["input"]] == [
         "user_input", "thought", "function_call", "function_result"
     ]

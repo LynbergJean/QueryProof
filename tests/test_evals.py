@@ -39,7 +39,6 @@ def test_guessing_at_a_vague_question_is_wrong():
 
 
 def test_rate_matches_published_wilson_values():
-    # Wilson's 95% interval for 45 out of 50 is 78.6% to 95.7%.
     assert rate(45, 50) == {"percent": 90.0, "low": 78.6, "high": 95.7, "count": "45/50"}
     assert rate(0, 0)["percent"] is None
 
