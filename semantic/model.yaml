@@ -27,6 +27,9 @@ joins:
   - airport_weather.airport_code = flights.origin or flights.dest, and
     airport_weather.weather_date = flights.flight_date (left join)
 
+# Columns the joins above already explain.
+shared: [flights.origin, flights.dest, airlines.carrier_code]
+
 topics:
   flight_identity:
     title: Counting and identifying flights

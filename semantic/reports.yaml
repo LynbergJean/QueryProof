@@ -1,0 +1,339 @@
+# The meaning of the sixteen government report tables. This adds to model.yaml: the
+# overview here replaces the one there, and a topic with the same name replaces the
+# earlier one. The definitions come from the field lists on transtats.bts.gov.
+
+overview: >-
+  US air travel in 2025, from public government data. Domestic flights by 14 airlines,
+  one row per flight. Monthly passenger, seat and cargo totals for every airline that
+  flies to, from or within the US. A 10% sample of domestic tickets with prices, for
+  January to June only. Airline finances, fuel, staff, fleets and lost bags. No
+  individual passengers, crew schedules, gates, loyalty accounts, safety records or
+  other years.
+  To count flights, use the flights table, unless the question needs international flights
+  or an airline outside the 14.
+  Tables hold different levels of detail (flight, month, quarter, year). Total each one
+  to the same level before joining, or rows are counted several times.
+  Units differ: fuel_use is in dollars and gallons, while income_statements,
+  operating_expenses, balance_sheets and aircraft_operating_costs are in thousands.
+  Money and staff tables have one row per region of the world, so sum the regions
+  (D domestic, A Atlantic, L Latin America, P Pacific, I international, S whole system).
+
+tables:
+  carriers: One row per airline in the report tables, 301 in all, including foreign and cargo airlines.
+  airport_directory: One row per airport in the report tables, worldwide, with its metropolitan area.
+  aircraft_types: What each aircraft type code means.
+  runways: One row per runway at the airports in the airports table.
+  segment_traffic: Monthly flights, seats, passengers and cargo per airline, nonstop route and aircraft type.
+  market_traffic: Monthly passengers and cargo per airline, from where they boarded to where they left that flight number.
+  ticket_fares: A 10% sample of domestic tickets, January to June. One row per one-way trip at one price.
+  fuel_use: Monthly fuel bought by each airline, in gallons and dollars.
+  income_statements: Quarterly revenue, costs by activity and profit per airline and region, in thousands of dollars.
+  operating_expenses: Quarterly costs by what was bought, such as wages or fuel, per airline and region, in thousands of dollars.
+  aircraft_operating_costs: Quarterly cost of flying each aircraft type, per airline and region, in thousands.
+  balance_sheets: What each airline owned and owed at the end of each quarter, in thousands of dollars.
+  employees_monthly: Full-time and part-time staff per airline each month.
+  employees_by_job: Staff per airline by type of job, once a year.
+  fleet_inventory: Every aircraft each airline owned or leased at the end of 2025.
+  baggage_reports: Monthly checked bags and lost or damaged bags per airline.
+
+joins:
+  - carrier_code is the same code in every table. airlines names the 14 in flights; carriers names all 301.
+  - origin and dest in segment_traffic, market_traffic and ticket_fares = airport_directory.airport_code
+  - airports.airport_code = airport_directory.airport_code
+  - aircraft_type in segment_traffic, aircraft_operating_costs and fleet_inventory = aircraft_types.aircraft_type
+  - fleet_inventory.tail_number = aircraft.tail_number = flights.tail_number
+  - runways.airport_code = airports.airport_code
+  - month is a number from 1 to 12, so it equals extract(month from flights.flight_date)
+
+# Columns the overview and the joins already explain.
+shared:
+  - carrier_code
+  - year
+  - month
+  - quarter
+  - region
+  - ticket_fares.origin
+  - ticket_fares.dest
+  - market_traffic.origin
+  - market_traffic.dest
+
+topics:
+  airlines_and_brands:
+    title: Airlines and the brands they fly for
+    columns: [flights.carrier_code, airlines.airline_name, ticket_fares.ticketing_carrier, ticket_fares.operating_carrier, ticket_fares.op_carrier_group]
+    also_called: [carrier, American, Delta, United, Southwest, Alaska, JetBlue, Spirit, Frontier, Allegiant, Hawaiian, SkyWest, Envoy, PSA, Republic, Endeavor, regional, operator, brand, sold by, codeshare, partner, behalf]
+    text: >-
+      carrier_code is the airline that operated the flight, not the brand on the
+      ticket. SkyWest (OO), Envoy (MQ), PSA (OH) and Republic (YX) fly regional
+      flights sold as American, Delta, United or Alaska. flights does not say which
+      brand sold a flight, so "Delta flights" means flights Delta operated itself
+      (DL). Say so when it matters. Only ticket_fares has both: ticketing_carrier is
+      the brand that sold the trip and operating_carrier is who flew it. Either one
+      is 99 when a trip used more than one airline, and op_carrier_group then lists
+      each in order, such as UA:OO. Codes that are easy to confuse: AS is Alaska, AA
+      is American, B6 is JetBlue, WN is Southwest, NK is Spirit, F9 is Frontier, G4
+      is Allegiant, HA is Hawaiian.
+
+  carrier_groups:
+    title: All airlines and their size groups
+    columns: [carriers.carrier_name, carriers.carrier_group, carriers.carrier_group_name]
+    also_called: [major, national, foreign, commuter, cargo airline, small airline, FedEx, UPS, British Airways, Lufthansa, Air Canada, Emirates]
+    text: >-
+      The group is set by yearly revenue: 3 is major (over $1 billion), 2 is national
+      ($100 million to $1 billion), 1 and 4 are regional. 0 is a foreign airline. 5, 6
+      and 9 are small and commuter airlines. Names are written in the government's
+      style, so search them with upper(carrier_name) like. FedEx is FX and UPS is 5X.
+
+  passengers:
+    title: How many passengers flew
+    columns: [segment_traffic.passengers, market_traffic.passengers, segment_traffic.data_source, segment_traffic.service_class, market_traffic.data_source, market_traffic.service_class, market_traffic.distance, segment_traffic.origin, segment_traffic.dest]
+    also_called: [travellers, travelers, people, carried, boarded, enplaned, passenger traffic, busiest by passengers, international, abroad, overseas, domestic]
+    text: >-
+      segment_traffic counts a passenger on every nonstop flight they take, so use it for
+      passengers on a route or aircraft, seats and load factor. market_traffic counts a
+      passenger once per flight number, even if it stops on the way. Both count someone
+      who changes planes once per flight. Unless the question says otherwise, use
+      segment_traffic for passengers carried and for passengers boarding at an airport
+      (group by origin). data_source says who reported and where: DU is US airlines
+      on domestic flights, IU is US airlines on international flights, IF is foreign
+      airlines on international flights. Domestic means data_source in ('DU', 'DF'), and
+      international means in ('IU', 'IF'). Do not use region for this. service_class F is
+      scheduled passenger service, L is charter, and G and P are cargo only. Passenger
+      totals include F and L unless the question says scheduled.
+
+  seats_and_load:
+    title: Seats, load factor and departures by month
+    columns: [segment_traffic.seats, segment_traffic.departures_scheduled, segment_traffic.departures_performed, segment_traffic.distance, segment_traffic.ramp_to_ramp, segment_traffic.air_time]
+    also_called: [load factor, how full, fullest, emptiest, capacity, occupancy, empty seats, available seats, seat miles, departures, flown, revenue passenger miles]
+    text: >-
+      Each row is a month's total for one airline, route and aircraft type, so add up
+      departures_performed to count flights and never count rows. seats is the seats
+      actually flown. Load factor is how full the planes were, weighted by distance:
+      100 * sum(passengers * distance) / sum(seats * distance). Never average the load
+      factor of rows. Seats per flight is sum(seats) / sum(departures_performed).
+      Average trip length also uses departures as the weight. distance is miles.
+      ramp_to_ramp and air_time are total minutes for all the flights in the row.
+      departures_scheduled is 0 for charter flights. This table includes airlines that
+      are not in flights, so totals here are higher.
+
+  cargo:
+    title: Freight and mail
+    columns: [segment_traffic.freight, segment_traffic.mail, segment_traffic.payload, segment_traffic.aircraft_config, market_traffic.freight, market_traffic.mail]
+    also_called: [cargo, goods, parcels, packages, pounds, tons, tonnes, shipped, air freight, freighter]
+    text: >-
+      freight, mail and payload are pounds. Divide by 2000 for US tons. Cargo usually
+      means freight plus mail. payload is the weight the planes could have carried.
+      Passenger planes carry freight too, so do not filter on aircraft_config unless asked:
+      1 is a passenger plane, 2 a freighter, 3 a mix and 4 a seaplane. Use
+      segment_traffic for cargo moved on a route or through an airport.
+
+  ticket_prices:
+    title: Ticket prices
+    columns: [ticket_fares.market_fare, ticket_fares.passengers, ticket_fares.bulk_fare, ticket_fares.market_id, ticket_fares.itinerary_id]
+    also_called: [fare, cost to fly, price, cheap, cheapest, expensive, average fare, ticket, paid, how much, dollars, yield, per mile]
+    text: >-
+      market_fare is what each passenger paid one way, in dollars with taxes. One row can
+      cover several passengers, so always weight by them. Average fare is
+      sum(market_fare * passengers) / sum(passengers), where market_fare >= 20.
+      Tickets under $20 are mostly free award trips where only a small tax was paid, so
+      leave them out of average prices but not out of passenger counts. The table is a 10% sample: multiply passengers by
+      10 to estimate a real total, and say it is an estimate. Prices cover January to June
+      2025 only, by quarter and not by month. Bag and seat fees are not in the fare. Yield is the
+      fare per mile: sum(market_fare * passengers) / sum(market_miles_flown * passengers).
+      itinerary_id groups the one-way trips bought on one ticket. bulk_fare 1 means a
+      bulk price, which is rare.
+
+  connections:
+    title: Nonstop trips, connections and hubs
+    columns: [ticket_fares.market_coupons, ticket_fares.airport_group, ticket_fares.market_miles_flown, ticket_fares.nonstop_miles]
+    also_called: [connecting, connect, layover, change planes, stop, stopover, one-stop, direct, nonstop, hub, via, through, route taken, detour]
+    text: >-
+      In ticket_fares, origin and dest are where the whole one-way trip began and ended,
+      not each flight. market_coupons is the number of flights: 1 is nonstop, 2 is one
+      connection. airport_group lists every airport in order, such as AUS:IAH:HSV, so a
+      trip with one connection changed planes at
+      regexp_substr(airport_group, '[^:]+', 1, 2). flights and segment_traffic show
+      single flights only and cannot show connections. market_miles_flown is the distance
+      flown and nonstop_miles is the straight distance.
+
+  metro_areas:
+    title: Metropolitan areas and world airports
+    columns: [airport_directory.airport_code, airport_directory.city_name, airport_directory.state_abr, airport_directory.country, airport_directory.country_name, airport_directory.city_market_id, airport_directory.city_market_name]
+    also_called: [metro, metropolitan, New York area, Bay Area, greater, region around, city pair, country, countries, London, Paris, Tokyo, Mexico, Canada, abroad]
+    text: >-
+      city_market_id groups the airports that serve one metropolitan area, across city and
+      state lines. The New York area is EWR, JFK, LGA, HPN, ISP and SWF, and the San
+      Francisco area includes Oakland and San Jose. Use it when a question says area or
+      metro, and airports.city when it names just the city. city_name includes the
+      state or country, such as "Paris, France". country is a two-letter code.
+
+  fuel:
+    title: Fuel used and what it cost
+    columns: [fuel_use.sdomt_gallons, fuel_use.sint_gallons, fuel_use.ts_gallons, fuel_use.tn_gallons, fuel_use.tdomt_gallons, fuel_use.tint_gallons, fuel_use.total_gallons, fuel_use.sdomt_cost, fuel_use.sint_cost, fuel_use.ts_cost, fuel_use.tn_cost, fuel_use.tdomt_cost, fuel_use.tint_cost, fuel_use.total_cost, aircraft_operating_costs.air_fuels_issued]
+    also_called: [gallons, jet fuel, kerosene, fuel bill, fuel price, price per gallon, burn, consumption, efficiency]
+    text: >-
+      Whole gallons and whole dollars, not thousands. total is everything. tdomt is all
+      domestic and tint is all international. ts is scheduled service, made up of sdomt
+      (domestic) and sint (international), and tn is charter. Price per gallon is
+      sum(total_cost) / sum(total_gallons). This is fuel the airline paid for. Regional
+      airlines such as SkyWest, Envoy, PSA and Republic show little or none, because the
+      brands they fly for buy it. For fuel burned by any airline use
+      aircraft_operating_costs.air_fuels_issued, which is in thousands of gallons.
+
+  profit_and_revenue:
+    title: Revenue and profit
+    columns: [income_statements.trans_rev_pax, income_statements.mail, income_statements.prop_freight, income_statements.prop_bag, income_statements.charter_pax, income_statements.charter_prop, income_statements.res_cancel_fees, income_statements.misc_op_rev, income_statements.pub_svc_revenue, income_statements.trans_revenue, income_statements.op_revenues, income_statements.op_profit_loss, income_statements.interest_long_debt, income_statements.interest_exp_oth, income_statements.non_op_income, income_statements.income_pre_tax, income_statements.income_tax, income_statements.net_income]
+    also_called: [earnings, income, sales, turnover, money made, loss, lost money, profitable, margin, bag fees, baggage fees, change fees, cancellation fees, ancillary, quarter, financial results]
+    text: >-
+      Thousands of dollars. op_revenues is total revenue. It includes trans_rev_pax
+      (scheduled tickets), prop_bag (checked bag fees), res_cancel_fees (change and
+      cancellation fees), prop_freight, mail, charter_pax, charter_prop, misc_op_rev,
+      pub_svc_revenue (subsidy) and trans_revenue (such as regional partners and
+      loyalty). op_profit_loss is op_revenues minus op_expenses, the operating profit.
+      net_income is the final profit after interest and tax, and negative means a loss.
+      "Profit" alone means net_income. Operating margin is
+      100 * sum(op_profit_loss) / sum(op_revenues). non_op_income includes interest
+      (interest_long_debt, interest_exp_oth), where negative is a cost. income_pre_tax is
+      before income_tax.
+
+  costs_by_activity:
+    title: Costs by activity
+    columns: [income_statements.flying_ops, income_statements.maintenance, income_statements.pax_service, income_statements.aircft_services, income_statements.promotion_sales, income_statements.general_admin, income_statements.general_services, income_statements.deprec_amort, income_statements.trans_expenses, income_statements.op_expenses]
+    also_called: [operating costs, spending, expenses, maintenance cost, marketing, overhead, cost per seat mile, CASM, unit cost]
+    text: >-
+      Thousands of dollars. op_expenses is the total, split by what the money was for:
+      flying_ops (pilots and fuel), maintenance, pax_service (cabin crew and food),
+      aircft_services (ground handling), promotion_sales (selling), general_admin,
+      general_services (smaller airlines report several of these together here),
+      deprec_amort and trans_expenses (mostly paying regional partners). Cost per seat
+      mile is 1000 * sum(op_expenses) / the sum of seats * distance in segment_traffic.
+      Total each table by airline before dividing.
+
+  costs_by_type:
+    title: Wages, fuel and other costs by type
+    columns: [operating_expenses.salaries_mgt, operating_expenses.salaries_flight, operating_expenses.salaries_maint, operating_expenses.salaries_traffic, operating_expenses.salaries_other, operating_expenses.salaries, operating_expenses.benefits, operating_expenses.salaries_benefits, operating_expenses.aircraft_fuel, operating_expenses.maint_material, operating_expenses.food, operating_expenses.other_materials, operating_expenses.materials_total, operating_expenses.advertising, operating_expenses.communication, operating_expenses.insurance, operating_expenses.outside_equip, operating_expenses.commisions_pax, operating_expenses.commissions_cargo, operating_expenses.other_services, operating_expenses.services_total, operating_expenses.landing_fees, operating_expenses.rentals, operating_expenses.depreciation, operating_expenses.amortization, operating_expenses.other, operating_expenses.trans_expense, operating_expenses.op_expense]
+    also_called: [labor, labour, pay, payroll, salary, wage, compensation, catering, meals, advertising, insurance, airport fees, rent, travel agents, commission]
+    text: >-
+      Thousands of dollars. The same total as income_statements, split by what was bought.
+      salaries plus benefits is salaries_benefits, the labour cost. Fuel, food,
+      maint_material and other_materials add up to materials_total. advertising,
+      communication, insurance, outside_equip (outside maintenance), commisions_pax
+      (spelled this way), commissions_cargo and other_services add up to services_total.
+      landing_fees, rentals, depreciation, amortization, other and trans_expense stand
+      alone. op_expense is the total. Pay per employee uses salaries for the year divided
+      by the average of employees_monthly.empfte.
+
+  aircraft_costs:
+    title: What each aircraft type costs to fly
+    columns: [aircraft_operating_costs.pilot_fly_ops, aircraft_operating_costs.fuel_fly_ops, aircraft_operating_costs.rental_fly_ops, aircraft_operating_costs.tot_fly_ops, aircraft_operating_costs.tot_dir_maint, aircraft_operating_costs.tot_flt_maint_memo, aircraft_operating_costs.tot_air_op_expenses, aircraft_operating_costs.total_air_hours, aircraft_operating_costs.air_days_assign, aircraft_operating_costs.aircraft_type, aircraft_operating_costs.aircraft_config]
+    also_called: [cost per hour, hourly cost, cost per flight hour, cheapest plane to run, utilization, utilisation, hours per day, block hour, gallons per hour]
+    text: >-
+      All amounts are in thousands, including hours, days and gallons. tot_air_op_expenses
+      is the direct cost of flying the type. It includes tot_fly_ops (pilot_fly_ops,
+      fuel_fly_ops, rental_fly_ops and others), tot_flt_maint_memo (all maintenance, of
+      which tot_dir_maint is the direct part) and depreciation. total_air_hours is time in
+      the air. Cost per hour is sum(tot_air_op_expenses) / sum(total_air_hours): both are
+      in thousands, so the result is plain dollars. Hours flown per plane per day is
+      sum(total_air_hours) / sum(air_days_assign). Type 999 holds costs that belong to no
+      type, and has no hours.
+
+  aircraft_codes:
+    title: Aircraft type codes
+    columns: [aircraft_types.aircraft_type, aircraft_types.type_name, aircraft_types.aircraft_group, aircraft_types.aircraft_group_name, segment_traffic.aircraft_type, fleet_inventory.aircraft_type, fleet_inventory.aircraft_config]
+    also_called: [Boeing 737, '777', '787', A320, A321, A350, regional jet, turboprop, propeller, helicopter, widebody, kind of plane, equipment]
+    text: >-
+      aircraft_type is text and can start with 0. Find codes by searching type_name, such
+      as type_name like '%787%'. One family has several codes, so do not stop at the
+      first. aircraft_group 6 is a two-engine jet, 7 and 8 are jets with more engines,
+      4 and 5 are turboprops, and 0 to 2 have piston engines. aircraft_config 1 is a
+      passenger plane and 2 a freighter.
+
+  planes:
+    title: Aircraft makers, models and age
+    columns: [flights.tail_number, aircraft.tail_number, aircraft.manufacturer, aircraft.model, aircraft.year_built, aircraft.engine_count, aircraft.seat_count, aircraft.in_faa_registry]
+    also_called: [Boeing, Airbus, Embraer, Bombardier, '737', MAX, A320, jet, oldest, newest, age, plane, tail]
+    text: >-
+      The registry spells each maker several ways. Group them like this. Airbus is
+      manufacturer like 'AIRBUS%' or like 'C SERIES%'. Embraer is like 'EMBRAER%',
+      like 'EMPRESA BRASILEIRA%' or like 'YABORA%'. Boeing is BOEING. Bombardier is
+      like 'BOMBARDIER%'. Models are written like 737-823 or A321-231. The first digit
+      after 737- gives the generation: 737-7H4 is a 737-700 and 737-8 or 737-9, with
+      nothing after it, is a 737 MAX. Age in 2025 is 2025 - year_built, and year_built
+      is empty for some planes. seat_count is the most seats the type is certified
+      for. The seats an airline really fitted are in fleet_inventory.number_of_seats.
+      When in_faa_registry is 0, nothing but the tail number is known.
+
+  fleet:
+    title: Airline fleets, ownership and fitted seats
+    columns: [fleet_inventory.tail_number, fleet_inventory.serial_number, fleet_inventory.manufacture_year, fleet_inventory.manufacturer, fleet_inventory.model, fleet_inventory.number_of_seats, fleet_inventory.capacity_in_pounds, fleet_inventory.aircraft_status, fleet_inventory.operating_status, fleet_inventory.acquisition_date]
+    also_called: [own, owned, lease, leased, rent planes, fleet size, how many planes, biggest fleet, seats on board, configured, acquired, bought, delivered]
+    text: >-
+      One row per plane at the end of 2025. Hawaiian (HA) has no rows here. aircraft_status is O owned, A capital
+      lease or B operating lease, so leased means A or B. operating_status is Y in
+      service or N out of service. Fleet size means all rows unless the question says in
+      service. number_of_seats is the seats fitted, and is 0 on freighters.
+      capacity_in_pounds is the weight it can carry. manufacturer is spelled many ways, so
+      use aircraft_types to group planes by type. acquisition_date is when the airline got
+      the plane, and manufacture_year is when it was built.
+
+  balance:
+    title: Cash, debt and what an airline owns
+    columns: [balance_sheets.cash, balance_sheets.short_term_inv, balance_sheets.accts_receivable, balance_sheets.curr_assets, balance_sheets.flight_equip, balance_sheets.prop_equip, balance_sheets.assets, balance_sheets.long_debt_cur_mat, balance_sheets.accts_pay_trade, balance_sheets.liab_air_traffic, balance_sheets.curr_liabilities, balance_sheets.long_term_debt, balance_sheets.non_rec_liab, balance_sheets.ret_earnings, balance_sheets.sh_hld_equit_net, balance_sheets.liab_sh_hld_equity]
+    also_called: [assets, liabilities, borrowings, owe, owed, equity, liquidity, net worth, bankrupt, financial health, unused tickets, tickets sold in advance, current ratio]
+    text: >-
+      Thousands of dollars at the end of the quarter. These are amounts at one moment, so
+      never add quarters together: the latest is quarter = 4. long_term_debt is due after
+      a year and long_debt_cur_mat is the part due within one. Ready money is cash plus
+      short_term_inv. curr_assets and curr_liabilities are due within a year, and the
+      current ratio is the first divided by the second. accts_receivable is money owed to
+      the airline, and accts_pay_trade is money it owes suppliers. flight_equip is planes,
+      and prop_equip is all property after depreciation. liab_air_traffic is tickets
+      sold but not yet flown. non_rec_liab is all other long-term liabilities with debt.
+      sh_hld_equit_net is assets minus liabilities, and ret_earnings is past profits kept.
+      assets equals liab_sh_hld_equity.
+
+  staff:
+    title: How many people work at an airline
+    columns: [employees_monthly.empfull, employees_monthly.emppart, employees_monthly.emptotal, employees_monthly.empfte]
+    also_called: [employees, employee, workers, workforce, headcount, jobs, hired, layoffs, part-time, full-time, productivity]
+    text: >-
+      Headcount each month, so never add months together. Use one month (month = 12 for
+      the end of the year) or the average. emptotal is everyone and empfull plus emppart.
+      empfte counts two part-time staff as one, and is better for productivity.
+
+  staff_by_job:
+    title: Pilots, cabin crew, mechanics and other jobs
+    columns: [employees_by_job.entity, employees_by_job.general_manage, employees_by_job.pilots_copilots, employees_by_job.other_flt_pers, employees_by_job.pass_gen_svc_admin, employees_by_job.maintenance, employees_by_job.arcft_traf_handling_grp1, employees_by_job.gen_arcft_traf_handling, employees_by_job.aircraft_control, employees_by_job.passenger_handling, employees_by_job.cargo_handling, employees_by_job.trainees_intructor, employees_by_job.statistical, employees_by_job.traffic_soliciters, employees_by_job.other, employees_by_job.transport_related, employees_by_job.total]
+    also_called: [pilot, flight attendant, stewardess, mechanic, engineer, ground staff, managers, baggage handler, instructor, role, occupation]
+    text: >-
+      One count for 2025, split by region in entity, so sum the entities. pilots_copilots
+      is pilots and maintenance is mechanics. pass_gen_svc_admin is passenger service
+      staff, which is mostly flight attendants. passenger_handling is airport passenger
+      staff, cargo_handling is bag and cargo handlers, general_manage is managers,
+      aircraft_control is dispatchers and trainees_intructor is trainees and instructors.
+      The rest are arcft_traf_handling_grp1, gen_arcft_traf_handling, other_flt_pers,
+      statistical, traffic_soliciters (sales), transport_related and other. total is the
+      sum. It is taken at a different time from employees_monthly, so the two differ.
+
+  baggage:
+    title: Lost, late and damaged bags
+    columns: [baggage_reports.form_type, baggage_reports.mishandled_baggage, baggage_reports.enplaned_baggage, baggage_reports.mishandled_wchr_sctr, baggage_reports.enplaned_wchr_sctr]
+    also_called: [luggage, suitcase, lost bag, mishandled, checked bags, baggage rate, wheelchair, scooter, mobility device]
+    text: >-
+      Domestic flights only. mishandled means lost, late, damaged or stolen. The rate is
+      sum(mishandled_baggage) / sum(enplaned_baggage), often given per 1,000 or 100 bags.
+      form_type splits the reports: FORM-1 is flights the airline operated itself, and
+      FORM-2 is flights sold by it but operated by a partner. Only AA, AS, DL and UA have
+      FORM-2. The partner may report the same bags in its own FORM-1, so use FORM-1 alone
+      unless the question asks about flights sold by a brand, which is both forms.
+      The wchr_sctr columns are wheelchairs and scooters.
+
+  runways:
+    title: Runways
+    columns: [runways.airport_code, runways.runway, runways.length_ft, runways.width_ft, runways.surface, runways.lighted, runways.closed]
+    also_called: [runway, landing strip, longest runway, shortest runway, feet, concrete, asphalt, how many runways]
+    text: >-
+      One row per strip, named for both ends, such as 04L/22R. closed is 1 for runways no
+      longer used, so add closed = 0. lighted is 1 or 0. Sizes are feet. surface is written many
+      ways: concrete starts with CON or PEM and asphalt with ASP. Some rows are helipads
+      (runway like 'H%') or water, so leave out helipads when counting runways.

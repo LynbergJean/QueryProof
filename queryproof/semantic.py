@@ -1,7 +1,14 @@
 """The saved guide to the database, which the AI reads instead of exploring.
 
-It joins two files: semantic/model.yaml holds meaning, written by a person, and
+It joins two kinds of file. The YAML files hold meaning, written by a person, and
 semantic/profile.json holds measurements, written by a script.
+
+The scope decides how much of the database the AI is told about and may read:
+
+  core   the first five tables
+  all    those five and the sixteen government report tables
+
+Asking the same questions in both scopes shows what a bigger database costs.
 """
 
 import hashlib
@@ -9,12 +16,18 @@ import json
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
+from typing import Literal
 
 import yaml
 
 from .config import OWNER, ROOT
 
-MODEL = ROOT / "semantic" / "model.yaml"
+Scope = Literal["core", "all"]
+# Later files add to earlier ones. A topic with the same name replaces the earlier one.
+SCOPES: dict[Scope, tuple[str, ...]] = {
+    "core": ("model.yaml",),
+    "all": ("model.yaml", "reports.yaml"),
+}
 PROFILE = ROOT / "semantic" / "profile.json"
 
 
@@ -62,9 +75,23 @@ def describe_column(name: str, fact: dict) -> str:
 
 
 class Guide:
-    def __init__(self, model: Path = MODEL, profile: Path = PROFILE):
-        self.model = yaml.safe_load(model.read_text())
-        self.profile = json.loads(profile.read_text())
+    def __init__(self, scope: Scope = "all", folder: Path = ROOT / "semantic"):
+        self.scope = scope
+        self.model = {"overview": "", "tables": {}, "joins": [], "shared": [], "topics": {}}
+        for name in SCOPES[scope]:
+            part = yaml.safe_load((folder / name).read_text())
+            self.model["overview"] = part["overview"]
+            self.model["tables"] |= part["tables"]
+            self.model["joins"] += part["joins"]
+            self.model["shared"] += part["shared"]
+            self.model["topics"] |= part["topics"]
+        measured = json.loads((folder / PROFILE.name).read_text())
+        self.profile = {table: measured[table] for table in self.model["tables"]}
+
+    @property
+    def tables(self) -> list[str]:
+        """The tables the AI may read in this scope."""
+        return list(self.model["tables"])
 
     @cached_property
     def topics(self) -> list[Topic]:
@@ -113,18 +140,19 @@ class Guide:
         it. The tests call this, so a table change without a guide change fails.
         """
         found = []
+        if self.scope == "all" and set(self.tables) != set(schema):
+            found.append("the guide and the database list different tables")
+        schema = {table: schema[table] for table in self.tables if table in schema}
         measured = {
             table: {column: fact["type"] for column, fact in entry["columns"].items()}
             for table, entry in self.profile.items()
         }
         if measured != schema:
             found.append("semantic/profile.json is out of date: run scripts/profile_database.py")
-        if set(self.model["tables"]) != set(schema):
-            found.append("model.yaml and the database list different tables")
         real = {f"{table}.{column}" for table, columns in schema.items() for column in columns}
         explained = {column for topic in self.model["topics"].values() for column in topic["columns"]}
-        found += [f"model.yaml explains {c}, which does not exist" for c in sorted(explained - real)]
-        # The two ends of a join are covered by the joins list.
-        unexplained = real - explained - {"flights.origin", "flights.dest", "airlines.carrier_code"}
-        found += [f"model.yaml does not explain {c}" for c in sorted(unexplained)]
+        found += [f"the guide explains {c}, which does not exist" for c in sorted(explained - real)]
+        shared = set(self.model["shared"])
+        unexplained = {c for c in real - explained if not {c, c.split(".")[1]} & shared}
+        found += [f"the guide does not explain {c}" for c in sorted(unexplained)]
         return found
