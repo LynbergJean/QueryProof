@@ -101,6 +101,33 @@ saved in `data/seed/`. You don't need to run it either.
 - `QP_OWNER_PASSWORD` is for the account that owns the tables. Only the load scripts use it.
 - `QP_READER_PASSWORD` is for the account the AI uses.
 - `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` pays for the model. You need only one.
+- `APP_NAME`, `MONGO_DB_URL`, `MONGO_MAIN_DB_NAME` and `MONGO_TEST_DB_NAME` are for the
+  web app and its MongoDB database of users.
+
+**`backend/app/core/settings.py`** holds the web app's settings, read from the same `.env` file.
+It does the job `application.properties` does in Spring Boot. No setting has a value in
+the code. Each one must be in `.env`, or the app stops at startup and names what is
+missing. Oracle is not in this file:
+`queryproof/config.py` already handles it.
+- Look at: `extra="ignore"`. `.env` also holds the Oracle passwords and API keys. Without
+  this line, the library would refuse to start, because those names aren't settings here.
+- Look at: `ROOT`. `parents[3]` climbs from `core` to `app` to `backend` to the project
+  folder, where `.env` lives. If this file moves, the number has to change with it.
+
+**`backend/app/db/mongo_db.py`** connects the web app to MongoDB. It uses PyMongo's
+`AsyncMongoClient`, which replaced the older Motor library, deprecated in May 2026.
+- Look at: `client`. It is made once, when the file is first imported, and every request
+  shares it. A client holds a pool of open connections, so making one per request would
+  pile up connections that never close.
+- Look at: `get_db` and `get_test_db`. Both use the same client, because the main and test
+  databases live on the same server. Only the database name differs.
+- Look at: `close_client`. Call it once, when the app shuts down. Calling it earlier closes
+  the shared client for every request.
+
+**`.claude/settings.json`** stops Claude Code's file tools from reading or changing any
+`.env` file, so the AI assistant never sees your passwords. `.env.example` stays readable,
+because it holds no secrets. The rule covers the file tools only: a shell command such as
+`cat .env` gets past it unless Claude Code's sandbox is turned on.
 
 ## Part 3: the saved guide
 
