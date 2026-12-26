@@ -14,5 +14,19 @@ services:
       timeout: 5s
       retries: 30
 
+  mongo:
+    image: mongo:9.0.9
+    container_name: queryproof-mongo
+    ports:
+      - "127.0.0.1:27018:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
 volumes:
   oracle-data:
+  mongo-data:

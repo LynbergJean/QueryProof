@@ -1,0 +1,20 @@
+from datetime import UTC, datetime
+from enum import StrEnum
+
+from pydantic import BaseModel, Field
+
+from app.models.users import ObjectIdStr
+
+
+class AuditAction(StrEnum):
+    REGISTER = "register"
+    LOGIN = "login"
+    LOGIN_FAILED = "login_failed"
+
+
+class AuditEvent(BaseModel):
+    action: AuditAction
+    user_id: ObjectIdStr | None
+    ip: str | None
+    detail: dict[str, str] = Field(default_factory=dict)
+    at: datetime = Field(default_factory=lambda: datetime.now(UTC))
