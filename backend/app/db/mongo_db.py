@@ -1,21 +1,18 @@
-from pymongo import AsyncMongoClient
+from fastapi import Request
+from pymongo import ASCENDING, DESCENDING, AsyncMongoClient
+from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.settings import settings
 
-client = AsyncMongoClient(settings.MONGO_DB_URL)
+
+def create_client() -> AsyncMongoClient:
+    return AsyncMongoClient(settings.MONGO_DB_URL, tz_aware=True)
 
 
-async def get_client():
-    return client
+async def prepare(db: AsyncDatabase) -> None:
+    await db.users.create_index("email", unique=True)
+    await db.audit_logs.create_index([("user_id", ASCENDING), ("at", DESCENDING)])
 
 
-async def get_db():
-    return client[settings.MONGO_MAIN_DB_NAME]
-
-
-async def get_test_db():
-    return client[settings.MONGO_TEST_DB_NAME]
-
-
-async def close_client():
-    await client.close()
+async def get_db(request: Request) -> AsyncDatabase:
+    return request.app.state.mongo[settings.MONGO_MAIN_DB_NAME]
