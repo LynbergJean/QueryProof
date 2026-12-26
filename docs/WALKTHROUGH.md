@@ -252,3 +252,19 @@ http://localhost:8000/docs to see every address and try it.
 
 **`tests/api/test_server.py`** visits `/health` without starting a real server and checks the
 reply.
+
+**`queryproof/api/records.py`** says what a `Table` and a `Column` hold. A *dataclass* is a class
+that only stores values, and `frozen=True` means they can't be changed by accident.
+
+**`queryproof/api/repositories/`** holds the *repositories*, the only part of the backend that
+fetches data. The rest asks a repository and doesn't care where the data comes from.
+- `tables.py` looks up tables in the saved guide. Its two functions are listed in
+  [BACKEND_TASKS.md](BACKEND_TASKS.md).
+- Look at: `async def`. An *async* function can pause while it waits, which lets the server deal
+  with other requests. You call one with `await`. These two never wait, but the ones that use a
+  database will, so they all work the same way.
+
+**`tests/api/conftest.py`** is shared by all the backend tests. If a test reaches a function that
+isn't written yet, it is skipped and names that function.
+
+**`tests/api/test_tables.py`** checks the table lookup.
