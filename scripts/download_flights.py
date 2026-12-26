@@ -56,11 +56,20 @@ def sha256(path: Path) -> str:
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def download(url: str, target: Path) -> None:
+def download(url: str | urllib.request.Request, target: Path, attempts: int = 3) -> None:
+    """Save a file, trying again if the connection drops before all of it arrives."""
     partial = target.with_suffix(".part")
-    with urllib.request.urlopen(url, timeout=120) as response, partial.open("wb") as file:
-        shutil.copyfileobj(response, file)
-    partial.rename(target)
+    for _ in range(attempts):
+        with urllib.request.urlopen(url, timeout=300) as response, partial.open("wb") as file:
+            shutil.copyfileobj(response, file)
+            expected = response.headers["Content-Length"]
+        size = partial.stat().st_size
+        if expected is None or size == int(expected):
+            partial.rename(target)
+            return
+        print(f"  {target.name}: got {size:,} of {int(expected):,} bytes")
+    partial.unlink()
+    raise SystemExit(f"{target.name} was cut off {attempts} times. Run this again later.")
 
 
 def main() -> None:
