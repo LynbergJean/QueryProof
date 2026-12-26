@@ -10,7 +10,16 @@ class Permission(BaseModel):
     @field_validator("tables")
     @classmethod
     def normalize_tables(cls, tables: list[str]) -> list[str]:
-        cleaned = {table.strip().upper() for table in tables}
-        if "" in cleaned:
-            raise ValueError("A table name cannot be blank.")
-        return sorted(cleaned)
+        cleaned = []
+    
+        for table in tables:
+            name = table.strip().upper()
+    
+            if name == "":
+                raise ValueError("A table name cannot be blank.")
+    
+            if name not in cleaned:
+                cleaned.append(name)
+    
+        cleaned.sort()
+        return cleaned
