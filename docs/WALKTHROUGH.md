@@ -12,6 +12,11 @@ evals then measure how often that answer is right.
 **`docker-compose.yml`** starts Oracle Database Free on your machine. *Docker* runs a
 program in a sealed box, so everyone gets the same version. Look at the pinned
 version number. That is what makes the project reproducible.
+- It also starts MongoDB, which holds the web app's users and its log of their actions.
+- Look at: `"127.0.0.1:27018:27017"`. Inside its box MongoDB uses its usual port, `27017`.
+  Your machine reaches it on `27018`, so it can't clash with a MongoDB already installed
+  there. `MONGO_DB_URL` in `.env.example` points at `27018` to match.
+- Look at: `127.0.0.1`. Both databases accept connections only from your own machine.
 
 **`db/schema.sql`** creates the first five tables. `flights` is the big one, with a row for
 every flight. This is called a *fact table*. The other four describe its airlines,
@@ -103,6 +108,9 @@ saved in `data/seed/`. You don't need to run it either.
 - `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` pays for the model. You need only one.
 - `APP_NAME`, `MONGO_DB_URL`, `MONGO_MAIN_DB_NAME` and `MONGO_TEST_DB_NAME` are for the
   web app and its MongoDB database of users.
+- `JWT_SECRET_KEY` signs the sign-in tokens. Anyone who knows it can make a token for any
+  user, so use a long random string and never share it. Changing it signs everyone out.
+- `ACCESS_TOKEN_EXPIRE_MINUTES` is how long a token works before the user signs in again.
 
 **`backend/app/core/settings.py`** holds the web app's settings, read from the same `.env` file.
 It does the job `application.properties` does in Spring Boot. No setting has a value in
@@ -111,18 +119,92 @@ missing. Oracle is not in this file:
 `queryproof/config.py` already handles it.
 - Look at: `extra="ignore"`. `.env` also holds the Oracle passwords and API keys. Without
   this line, the library would refuse to start, because those names aren't settings here.
+- Look at: `hide_input_in_errors=True`. When a setting is missing, the error would
+  otherwise print part of everything read from `.env`, passwords and keys included, to the
+  screen and to the server's logs.
 - Look at: `ROOT`. `parents[3]` climbs from `core` to `app` to `backend` to the project
   folder, where `.env` lives. If this file moves, the number has to change with it.
 
 **`backend/app/db/mongo_db.py`** connects the web app to MongoDB. It uses PyMongo's
 `AsyncMongoClient`, which replaced the older Motor library, deprecated in May 2026.
-- Look at: `client`. It is made once, when the file is first imported, and every request
-  shares it. A client holds a pool of open connections, so making one per request would
-  pile up connections that never close.
-- Look at: `get_db` and `get_test_db`. Both use the same client, because the main and test
-  databases live on the same server. Only the database name differs.
-- Look at: `close_client`. Call it once, when the app shuts down. Calling it earlier closes
-  the shared client for every request.
+- Look at: `create_client`. `backend/app/main.py` calls it once, when the app starts, and
+  every request shares that client. A client holds a pool of open connections, so making
+  one per request would pile up connections that never close. It is not made when the file
+  is imported, because an async client works only in the event loop that first uses it,
+  and tests start a new event loop for each test.
+- Look at: `tz_aware=True`. Without it, MongoDB hands dates back with no time zone, and
+  comparing them with `datetime.now(UTC)` fails.
+- Look at: `prepare`. It makes the indexes. The unique index on `email` is what really
+  stops two accounts sharing an email: two sign-ups at the same moment would both pass a
+  "does this email exist?" check, but only one can get past the index.
+- Look at: `get_db`. An endpoint will ask FastAPI for it with `Depends`, like constructor
+  injection in Spring. A test can swap it for the test database.
+
+**`backend/app/models/users.py`** describes a user. It is split into small models, one
+for each job, so a password or its hash can't end up in an API response by mistake:
+- `UserCreate` is what someone sends to sign up. It is the only model with the plain
+  password, and only for the length of that request.
+- `UserPublic` is what the API sends back. It has no password at all.
+- `UserInDB` is what is saved in MongoDB. It adds the hashed password to `UserPublic`.
+- Look at: `SecretStr`. It prints as `**********`, so the password never shows up in a
+  log or an error message. Read it with `get_secret_value()` only to hash it.
+- Look at: `ObjectIdStr`. MongoDB names each document with an `ObjectId`. This turns it
+  into a plain string the API can send. `validation_alias` reads MongoDB's `_id` key, and
+  the API still sends it out as `id`.
+- Look at: `EmailStr`. It refuses an address that can't be real. It needs the
+  `email-validator` package. `lowercase_email` makes `Ada@x.com` and `ada@x.com` the same
+  account.
+- Look at: `is_admin` and `created_at`. They have no default here, because they always
+  come from the database. Whatever saves a new user has to set them.
+
+**`backend/app/models/permissions.py`** lists the Oracle tables one user may query.
+- Look at: `normalize_tables`. It removes spaces, uppercases each name and drops
+  repeats, because `queryproof/guard.py` compares table names in uppercase. A blank name
+  is refused.
+- This list is what makes the permissions safe. The plan is to pass it to `guard.check`
+  in place of the full table list, so code, not the AI, decides what a user can see.
+  Nothing passes it there yet.
+
+**`backend/app/models/audit.py`** describes one entry in the log of user actions, saved
+in the `audit_logs` collection. Each entry says what happened, who did it, from which IP
+address, and when.
+- Look at: `AuditAction`. It lists every action that can be logged: `register`, `login`
+  and `login_failed`. Add a name here for each new action, such as running a query.
+- Look at: `user_id`. It can be empty, for a failed sign-in with an email that has no
+  account. `detail` then keeps the email that was tried. It never keeps a password.
+
+**`backend/app/models/tokens.py`** is what a login sends back: the token, and the word
+`bearer`, which tells the client to send it as `Authorization: Bearer <token>`.
+
+**`backend/app/core/security.py`** hashes passwords and makes and checks tokens.
+- Look at: `PasswordHash.recommended()`. It hashes with *argon2*, which is slow on
+  purpose, so someone who steals the database can't try billions of passwords a second.
+  The hash also stores its own random *salt*, so two users with the same password get
+  different hashes.
+- Look at: `UNKNOWN_USER_HASH`. When an email has no account, the password is still
+  checked against this hash. Otherwise the reply would come back faster, and the timing
+  alone would show which emails have accounts.
+- Look at: `create_access_token`. The token is a *JWT*: the user's id (`sub`) and an
+  expiry time (`exp`), signed with `JWT_SECRET_KEY`. The server keeps no list of tokens.
+  It checks the signature, so a token that was changed or signed with another key fails.
+- Look at: `ALGORITHM`. `read_access_token` accepts only this one. Taking the algorithm
+  from the token itself is a known way to forge tokens.
+
+**`backend/app/repositories/users.py`** is the only code that reads or writes the `users`
+collection, like a `UserRepository` in Spring.
+- Look at: `create`. It sets `is_admin` to `False` and `created_at` to now, so every new
+  user starts the same way. It lowercases the email, to match `find_by_email`.
+- Look at: `EmailTaken`. The unique index refuses a second account with the same email,
+  and this turns MongoDB's error into one the caller can answer, for example with
+  `409 Conflict`.
+- Look at: `find_by_id`. An id that isn't a real `ObjectId`, such as one from a forged
+  token, finds no one instead of crashing.
+- Each function returns `None` when nothing matches. Deciding whether that is an error is
+  the caller's job.
+
+**`backend/app/main.py`** builds the app. `lifespan` opens the MongoDB client and makes
+the indexes when the app starts, and closes the client when it stops. It has no endpoints
+yet. Start it from `backend/` with `uv run uvicorn app.main:app --reload`.
 
 **`.claude/settings.json`** stops Claude Code's file tools from reading or changing any
 `.env` file, so the AI assistant never sees your passwords. `.env.example` stays readable,
