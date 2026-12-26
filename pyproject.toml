@@ -5,10 +5,13 @@ description = "A text-to-SQL agent for Oracle, with the evals to prove it works"
 requires-python = ">=3.11"
 dependencies = [
   "anthropic>=2.25",
+  "email-validator>=2.4.0",
   "fastapi>=0.168.4",
   "google-genai>=3.12",
   "oracledb>=26.2",
+  "pwdlib[argon2]>=0.4.2",
   "pydantic-settings>=2.16.4",
+  "pyjwt>=2.15.1",
   "pymongo>=4.20.3",
   "pyyaml>=6",
   "sqlglot>=30",
