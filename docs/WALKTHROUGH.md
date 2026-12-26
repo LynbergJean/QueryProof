@@ -212,9 +212,26 @@ collection, like a `UserRepository` in Spring.
   keeps the answer small.
 - An id that isn't a real `ObjectId` gives an empty list instead of crashing.
 
+**`backend/app/routers/auth.py`** holds the endpoints for accounts, like a
+`@RestController` in Spring. For now it has one: `POST /auth/register`.
+- FastAPI checks the body against `UserCreate` before the function runs. A bad email or a
+  password shorter than 8 characters gets `422` and never reaches the database.
+- Look at: `hash_password(...)`. Only the hash is saved. `get_secret_value()` is the one
+  place the real password is read.
+- Look at: `except users.EmailTaken`. A second account with the same email gets
+  `409 Conflict`.
+- Look at: `audit.record`. Every new account leaves a `register` record with the
+  caller's IP address.
+- `response_model=UserPublic` decides what the reply holds, so the password hash is never
+  sent back.
+
 **`backend/app/main.py`** builds the app. `lifespan` opens the MongoDB client and makes
-the indexes when the app starts, and closes the client when it stops. It has no endpoints
-yet. Start it from `backend/` with `uv run uvicorn app.main:app --reload`.
+the indexes when the app starts, and closes the client when it stops. `include_router`
+adds the `/auth` endpoints. Start it from `backend/` with
+`uv run uvicorn app.main:app --reload`.
+- Look at: `hide_inputs`. When a request fails validation, FastAPI's normal `422` reply
+  repeats what was sent, including a password. This keeps only where the problem is, what
+  it is, and its type.
 
 **`.claude/settings.json`** stops Claude Code's file tools from reading or changing any
 `.env` file, so the AI assistant never sees your passwords. `.env.example` stays readable,
