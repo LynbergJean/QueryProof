@@ -1,9 +1,12 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from app.core.settings import settings
 from app.db.mongo_db import create_client, prepare
+from app.routers import auth
 
 
 @asynccontextmanager
@@ -15,3 +18,10 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
+app.include_router(auth.router)
+
+
+@app.exception_handler(RequestValidationError)
+async def hide_inputs(request: Request, error: RequestValidationError) -> JSONResponse:
+    details = [{"loc": item["loc"], "msg": item["msg"], "type": item["type"]} for item in error.errors()]
+    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": details})
