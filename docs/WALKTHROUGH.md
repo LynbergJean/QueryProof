@@ -241,17 +241,99 @@ carries on.
 
 ## Part 7: the backend
 
-The backend is a web server around everything above, built with FastAPI. Start it with
-`uv run uvicorn queryproof.api.main:create_app --factory --reload`, then open
-http://localhost:8000/docs to see every address and try it.
+The backend is a web server around everything above. A request passes through layers, and each
+layer has one job:
+
+```mermaid
+flowchart LR
+    R[Route: the address] --> C[Controller: request in, reply out] --> S[Service: the rules] --> P[Repository: the data]
+    P --> D[(Postgres)]
+    W[Worker] --> P
+    W --> O[(Oracle, read-only)]
+```
+
+A layer only talks to the next one. The service never sees a web request, and only
+repositories contain SQL. So you can change one layer, or test it, without the others.
+[BACKEND_TASKS.md](BACKEND_TASKS.md) lists what the controllers, services and repositories
+have to do.
+
+**`docker-compose.yml`** also starts *Postgres*, a second database for the app's own records:
+users and submitted queries. The flight data stays read-only for everyone, and reloading it
+never deletes a user.
+- Your choice: these tables could live in Oracle too. Postgres keeps them apart, is free
+  without a size limit, and is what most Python web apps use.
 
 **`queryproof/api/main.py`** builds the server.
-- Look at: `create_app`. It is a function, so each test can build its own copy. `--factory` tells
-  uvicorn, the program that runs the server, to call it.
+- Look at: `create_app`. It is a function, so each test can build its own copy.
+- Look at: `lifespan`. It opens the database connections once, when the server starts, and
+  closes them when it stops. Opening one for every request would be slow.
 
-**`queryproof/api/routes/`** holds the addresses, called *routes*. Each file covers one subject.
-- `health.py` answers "is the server up?" Hosting services visit an address like this and
-  restart the app if it stops answering.
+**`queryproof/api/settings.py`** reads the settings and refuses to start if a secret is missing.
+- Look at: `repr=False`. It keeps passwords out of logs if someone prints the settings.
 
-**`tests/api/test_server.py`** visits `/health` without starting a real server and checks the
-reply.
+**`queryproof/api/logs.py`** sets the format of the log. Every line has a time, a level and the
+request's ID.
+- Look at: `ContextVar`. It is a variable with a separate value for each request, so requests
+  running at the same time don't mix up their IDs.
+
+**`queryproof/api/tracking.py`** gives each request an ID, times it, and logs one line when it
+ends. The reply carries the same ID, so you can find the log lines for a user's problem.
+- Look at: `track_request`. If anything crashes, the details go to the log and the user sees
+  only "Something went wrong".
+
+**`queryproof/api/errors.py`** defines the errors the app can raise and turns each into the same
+shape of reply.
+- Look at: `NotFound`, `Conflict` and the others. A service raises one without knowing about
+  web status codes. The code is attached here.
+- Look at: `on_unwritten`. It replies with 501 and names the function that is still to be
+  written.
+
+**`queryproof/api/records.py`** holds the app's own objects, such as a `User`.
+**`queryproof/api/shapes.py`** holds what goes in and out over the web.
+- Look at: `User` has a `password_hash` and `UserOut` doesn't. Keeping them apart is what stops
+  a password hash from being sent by accident.
+- Look at: the limits, such as `min_length=12`. Bad input is refused before your code runs.
+
+**`queryproof/api/security.py`** hashes passwords and makes login tokens.
+- A *hash* can't be turned back into the password. This one, Argon2, is slow on purpose, so
+  guessing is slow too.
+- A *JWT* is a signed note saying who you are and when it expires. The server can check the
+  signature without storing anything.
+- Look at: `asyncio.to_thread`. Hashing takes real work, and this keeps it from holding up
+  everyone else's requests.
+
+**`queryproof/api/schema.sql`** creates the app's two tables. **`queryproof/api/store.py`** opens
+the connections to them.
+- Look at: `queries_waiting`. It is a *partial index*, which covers only unfinished queries.
+
+**`queryproof/api/dependencies.py`** connects the layers and checks permissions.
+- Look at: `require_role`. The roles go up in order: viewer, developer, admin. Each can do
+  everything the one before it can.
+- Look at: `current_user`. It loads the user on every request, so a changed role or a deleted
+  account takes effect at once.
+- *Dependency injection* means a route lists what it needs and FastAPI supplies it.
+
+**`queryproof/api/routes/`** lists the addresses. Each route says who may use it, and passes the
+work to a controller.
+- `health.py`: a check that the server is up.
+- `tables.py`: what is in the flight database. No login needed.
+- `auth.py`: register, log in, and see your own account.
+- `users.py`: admins list users, change roles and delete accounts.
+- `queries.py`: submit SQL or a question, check on it, and delete it.
+- Look at: status 202 in `queries.py`. It means "accepted, not finished". The reply has an ID to
+  check later, because a slow query would otherwise hold the connection open.
+
+**`queryproof/api/worker.py`** is a separate program that runs the waiting queries.
+- Look at: `run_one`. It claims a query, runs it, and saves the rows or the reason it failed.
+- Look at: `AT_ONCE`. Free Oracle uses two processor threads, so two queries run at a time and
+  the rest wait. This protects the database however many web servers there are.
+- Deleting a running query removes its record, and its result is thrown away. Oracle still
+  works on it until it finishes or reaches the 30-second limit.
+
+**`scripts/setup_app.py`** creates the app's tables. With `--admin you@example.com` it also
+makes the first admin, because the website can only make viewers.
+
+**`tests/api/`** tests the backend. The database tests use a temporary copy of the tables, so
+they never touch your real users.
+- Look at: `conftest.py`. A test that reaches a function you haven't written is skipped, and
+  says which one. It starts running as soon as you write that function.
