@@ -202,6 +202,16 @@ collection, like a `UserRepository` in Spring.
 - Each function returns `None` when nothing matches. Deciding whether that is an error is
   the caller's job.
 
+**`backend/app/repositories/audit.py`** is the only code that reads or writes the
+`audit_logs` collection: one record for each thing a user does.
+- Look at: `record`. It saves the user's id as an `ObjectId`, the same type as `_id` in
+  `users`, so the two can be matched later. A failed login for an unknown email has no
+  user, so `user_id` stays empty.
+- Look at: `for_user`. It returns one user's newest records first, using the
+  `(user_id, at)` index from `prepare()`, so MongoDB doesn't scan every record. `limit`
+  keeps the answer small.
+- An id that isn't a real `ObjectId` gives an empty list instead of crashing.
+
 **`backend/app/main.py`** builds the app. `lifespan` opens the MongoDB client and makes
 the indexes when the app starts, and closes the client when it stops. It has no endpoints
 yet. Start it from `backend/` with `uv run uvicorn app.main:app --reload`.
