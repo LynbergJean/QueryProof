@@ -13,6 +13,7 @@ dependencies = [
   "pydantic-settings>=2.16.4",
   "pyjwt>=2.15.1",
   "pymongo>=4.20.3",
+  "python-multipart>=0.0.37",
   "pyyaml>=6",
   "sqlglot>=30",
   "uvicorn>=0.58.0",
