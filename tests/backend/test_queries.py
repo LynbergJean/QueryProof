@@ -1,6 +1,5 @@
 import pytest
-from queryproof.database import Result
-from queryproof.guard import check
+from queryproof.database import Database, Result
 from queryproof.models import Reply, ToolCall, Usage
 from queryproof.semantic import Guide
 
@@ -37,18 +36,18 @@ class ScriptedModel:
         return reply
 
 
-class FakeOracle:
+class FakeOracle(Database):
     def __init__(self, tables):
         self.tables = tables
+        self.hidden = []
         self.limited = None
 
     def limited_to(self, tables):
-        allowed = {table.upper() for table in tables}
-        self.limited = FakeOracle([table for table in self.tables if table.upper() in allowed])
+        self.limited = super().limited_to(tables)
         return self.limited
 
     def run(self, sql):
-        check(sql, self.tables)
+        self.check_query(sql)
         return Result(["TOTAL"], [(42,)], False, 0.0)
 
 
@@ -127,7 +126,10 @@ async def test_a_table_the_user_lacks_is_refused_whatever_the_ai_writes(
     body = response.json()
     assert response.status_code == 200
     assert body["status"] == "failed"
-    assert "There is no table" in body["answer"]
+    assert body["answer"] == (
+        "The final query did not run: Access denied: this account can't read FLIGHTS. "
+        "It can read AIRLINES."
+    )
     assert body["sql"] is None and body["table"] is None
 
 
@@ -159,3 +161,47 @@ async def test_an_ai_failure_is_502_and_logged(api, db, make_user, give_tables, 
     assert "secret-detail" not in response.text
     event = await db.audit_logs.find_one({"action": "query"})
     assert event["detail"]["status"] == "error"
+
+
+USERS = {
+    "flights only": ["flights"],
+    "airlines only": ["airlines"],
+    "fares analyst": ["ticket_fares", "airports"],
+}
+
+
+@pytest.mark.parametrize(
+    "user, sql, denied",
+    [
+        ("flights only", "select count(*) from airlines", "AIRLINES"),
+        (
+            "flights only",
+            "select count(*) from flights f join airports a on a.airport_code = f.origin",
+            "AIRPORTS",
+        ),
+        ("airlines only", "select count(*) from flights", "FLIGHTS"),
+        ("fares analyst", "with f as (select * from flights) select count(*) from f", "FLIGHTS"),
+    ],
+)
+async def test_fake_users_are_denied_tables_they_lack(
+    api, make_user, give_tables, script, user, sql, denied
+):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, USERS[user])
+    script.extend([final(sql=sql)])
+    body = (await ask(api, headers)).json()
+    assert body["status"] == "failed"
+    assert f"Access denied: this account can't read {denied}." in body["answer"]
+    assert body["sql"] is None and body["table"] is None
+
+
+async def test_the_ai_is_told_access_denied_and_can_say_so(api, make_user, give_tables, oracle):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["airlines"])
+    model = ScriptedModel(run_sql(COUNT), final(sql=None, status="cannot_answer"))
+    told = []
+    model.answer_tools = lambda results: told.append(results[0].output) or model.next()
+    app.dependency_overrides[get_agent_maker] = lambda: AgentMaker(oracle, Guide("all"), model)
+    body = (await ask(api, headers)).json()
+    assert told == ["Access denied: this account can't read FLIGHTS. It can read AIRLINES."]
+    assert body["status"] == "cannot_answer"
