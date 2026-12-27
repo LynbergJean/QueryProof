@@ -378,8 +378,19 @@ right?" You need both.
 **`.github/actions/database/action.yml`** starts Oracle and loads the data on GitHub's
 machines. Both workflows below use it.
 
-**`.github/workflows/tests.yml`** runs every test on each push. This is called
-*continuous integration*.
+**`.github/workflows/tests.yml`** runs every test on GitHub's machines. This is called
+*continuous integration*. It runs once for each pull request, and again when a change
+lands on `main`. The tests are split into two *jobs*, which run at the same time on
+separate machines:
+
+- `fast` starts only MongoDB and runs the tests that do not need Oracle. It skips
+  loading the data, so you hear about most mistakes quickly.
+- `oracle` starts Oracle, loads the 7 million flights, runs the tests marked `db`,
+  and then scores the guide search. Loading the data takes about three minutes, so
+  this is the slow job.
+
+A test is marked `db` when it needs the loaded Oracle database. `pytest -m "not db"`
+skips those tests, and `pytest -m db` runs only those.
 
 **`.github/workflows/evals.yml`** runs the evals on pull requests that change the agent,
 the guide, the evals or the tables, with a spending limit. It fails if the new score is
