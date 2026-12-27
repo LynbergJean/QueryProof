@@ -135,3 +135,19 @@ async def test_me_refuses_a_bad_token(api, make_token):
 async def test_me_refuses_no_token(api):
     response = await api.get("/auth/me")
     assert response.status_code == 401
+
+
+async def test_my_activity_lists_only_my_events_newest_first(api):
+    await register(api)
+    await register(api, email="grace@example.com")
+    await login(api, password="wrong password")
+    await login(api, email="grace@example.com")
+    token = (await login(api)).json()["access_token"]
+    response = await api.get("/auth/me/activity", headers={"Authorization": f"Bearer {token}"})
+    assert response.status_code == 200
+    assert [event["action"] for event in response.json()] == ["login", "login_failed", "register"]
+
+
+async def test_my_activity_needs_a_token(api):
+    response = await api.get("/auth/me/activity")
+    assert response.status_code == 401

@@ -65,3 +65,8 @@ async def login(
 @router.get("/me", response_model=UserPublic)
 async def me(user: CurrentUser):
     return user
+
+
+@router.get("/me/activity", response_model=list[AuditEvent])
+async def my_activity(user: CurrentUser, db: Annotated[AsyncDatabase, Depends(get_db)]):
+    return await audit.for_user(db, user.id)
