@@ -136,7 +136,8 @@ missing. Oracle is not in this file:
   comparing them with `datetime.now(UTC)` fails.
 - Look at: `prepare`. It makes the indexes. The unique index on `email` is what really
   stops two accounts sharing an email: two sign-ups at the same moment would both pass a
-  "does this email exist?" check, but only one can get past the index.
+  "does this email exist?" check, but only one can get past the index. The unique index on
+  `permissions.user_id` keeps one list of tables for each user.
 - Look at: `get_db`. An endpoint will ask FastAPI for it with `Depends`, like constructor
   injection in Spring. A test can swap it for the test database.
 
@@ -158,18 +159,19 @@ for each job, so a password or its hash can't end up in an API response by mista
   come from the database. Whatever saves a new user has to set them.
 
 **`backend/app/models/permissions.py`** lists the Oracle tables one user may query.
+- `TableAccess` is what an admin sends: just the list. `Permission` adds whose list it is.
 - Look at: `normalize_tables`. It removes spaces, uppercases each name and drops
   repeats, because `queryproof/guard.py` compares table names in uppercase. A blank name
   is refused.
 - This list is what makes the permissions safe. The plan is to pass it to `guard.check`
   in place of the full table list, so code, not the AI, decides what a user can see.
-  Nothing passes it there yet.
+  Admins can set it now, but nothing passes it to `guard.check` yet.
 
 **`backend/app/models/audit.py`** describes one entry in the log of user actions, saved
 in the `audit_logs` collection. Each entry says what happened, who did it, from which IP
 address, and when.
-- Look at: `AuditAction`. It lists every action that can be logged: `register`, `login`
-  and `login_failed`. Add a name here for each new action, such as running a query.
+- Look at: `AuditAction`. It lists every action that can be logged: `register`, `login`,
+  `login_failed` and `tables_changed`. Add a name here for each new action, such as running a query.
 - Look at: `user_id`. It can be empty, for a failed sign-in with an email that has no
   account. `detail` then keeps the email that was tried. It never keeps a password.
 
@@ -211,6 +213,13 @@ collection, like a `UserRepository` in Spring.
   `(user_id, at)` index from `prepare()`, so MongoDB doesn't scan every record. `limit`
   keeps the answer small.
 - An id that isn't a real `ObjectId` gives an empty list instead of crashing.
+
+**`backend/app/repositories/permissions.py`** is the only code that reads or writes the
+`permissions` collection: one document for each user, holding their tables.
+- Look at: `tables_for`. A user with no document gets an empty list, so a new account can
+  see no tables until an admin gives it some.
+- Look at: `set_tables`. `upsert=True` makes the document the first time and replaces the
+  list after that, so a user never has two lists.
 
 **`backend/app/routers/auth.py`** holds the endpoints for accounts, like a
 `@RestController` in Spring. It has four: `POST /auth/register`, `POST /auth/login`,
@@ -263,10 +272,28 @@ filter, but for that one route.
   same `401`.
 - Look at: `CurrentUser`. It is the type and the dependency in one name, so a route just
   writes `user: CurrentUser`.
+- Look at: `get_admin` and `AdminUser`. They build on `CurrentUser`: a signed-in user who
+  isn't an admin gets `403 Forbidden`. `401` means "we don't know who you are". `403`
+  means "we know, and you can't do this".
 
-**`tests/test_auth.py`** checks register, login, `/auth/me` and `/auth/me/activity` against the MongoDB from
-`docker compose`. `pyproject.toml` adds `backend` to `pythonpath`, so tests can import
-`app`, and adds the `mongo` marker. Run only these with `uv run pytest -m mongo`.
+**`backend/app/routers/admin.py`** holds the endpoints only admins can use.
+`GET /admin/users/{user_id}/tables` shows a user's tables, and
+`PUT /admin/users/{user_id}/tables` replaces them.
+- Look at: `dependencies=[Depends(get_admin)]` on the router. Every route in this file
+  needs an admin, so a new route can't forget the check.
+- Look at: `KNOWN_TABLES`. It comes from the guide (`Guide("all")`), the same list the AI
+  works from. A name that isn't on it gets `422`, so a typo can't be saved as a permission.
+- Look at: `find_user`. An id that matches no one gets `404`.
+- Look at: `TABLES_CHANGED`. Each change is saved with the admin's id, whose tables they
+  were, and the new list, so later you can see who gave whom access.
+- No admin endpoint makes someone an admin. For now that's done in the database.
+
+**`tests/backend/`** checks the backend against the MongoDB from `docker compose`.
+`pyproject.toml` adds `backend` to `pythonpath`, so tests can import `app`, and adds the
+`mongo` marker. Run only these with `uv run pytest -m mongo`.
+
+**`tests/backend/conftest.py`** holds the *fixtures* (the setup) that every backend test
+shares. pytest finds them here without an import.
 - Look at: the `db` fixture. It empties the test database, runs `prepare()` so the unique
   email index exists, and empties it again afterwards. Without `prepare()`, a second
   account with the same email would go through. It refuses to run if the test and main
@@ -274,11 +301,20 @@ filter, but for that one route.
 - Look at: the `api` fixture. `dependency_overrides` swaps `get_db` for the test database,
   and `ASGITransport` sends requests straight to the app without starting a server. The
   app's `lifespan` doesn't run, so the main database is never touched.
+- Look at: `make_user`. It registers and logs in a user, and can make them an admin by
+  changing the database, since no endpoint does that.
+
+**`tests/backend/test_auth.py`** checks register, login, `/auth/me` and
+`/auth/me/activity`.
 - Look at: `test_my_activity_lists_only_my_events_newest_first`. Two users act, and each
   sees only their own records.
 - Look at: `test_me_refuses_a_bad_token`. One test, run once for each bad token: garbage,
   expired, wrong key, no expiry, unsigned, a user who doesn't exist, and an id that isn't
   real.
+
+**`tests/backend/test_admin.py`** checks the table permissions: a new user has none,
+names are cleaned, setting again replaces the list, unknown or blank names are refused,
+an unknown user is `404`, a regular user gets `403`, and no token gets `401`.
 
 **`backend/app/main.py`** builds the app. `lifespan` opens the MongoDB client and makes
 the indexes when the app starts, and closes the client when it stops. `include_router`
