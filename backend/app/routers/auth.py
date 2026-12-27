@@ -6,6 +6,7 @@ from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.security import create_access_token, hash_password, verify_password
 from app.db.mongo_db import get_db
+from app.dependencies import CurrentUser
 from app.models.audit import AuditAction, AuditEvent
 from app.models.tokens import Token
 from app.models.users import UserCreate, UserPublic
@@ -59,3 +60,8 @@ async def login(
         )
     await audit.record(db, AuditEvent(action=AuditAction.LOGIN, user_id=user.id, ip=ip))
     return Token(access_token=create_access_token(user.id))
+
+
+@router.get("/me", response_model=UserPublic)
+async def me(user: CurrentUser):
+    return user
