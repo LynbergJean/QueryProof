@@ -1,5 +1,6 @@
 """Run checked queries as the read-only user, with limits on time and size."""
 
+import copy
 import time
 from collections.abc import Collection
 from dataclasses import dataclass
@@ -60,6 +61,12 @@ class Database:
         return Result(
             columns, rows[:max_rows], len(rows) > max_rows, time.perf_counter() - started
         )
+
+    def limited_to(self, tables: Collection[str]) -> "Database":
+        allowed = {table.upper() for table in tables}
+        limited = copy.copy(self)
+        limited.tables = [table for table in self.tables if table.upper() in allowed]
+        return limited
 
     def close(self) -> None:
         self._pool.close(force=True)

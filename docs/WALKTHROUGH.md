@@ -99,6 +99,12 @@ saved in `data/seed/`. You don't need to run it either.
 
 - Look at: `current_schema`. It lets a query say `flights` and not `queryproof.flights`,
   so the guard can refuse any name that includes a schema.
+- Look at: `limited_to`. It gives back a copy that shares the same connections but may
+  read only some of the tables. The backend makes one for each user from their
+  permissions, so the guard refuses any other table in code, whatever the AI writes. It
+  keeps only tables this database already has, so a list can take tables away but never
+  add one. An empty list reads nothing. Don't call `close` on a copy: it would close the
+  shared connections.
 
 **`queryproof/config.py`** reads passwords from a `.env` file that is never uploaded.
 `.env.example` shows what goes in it:

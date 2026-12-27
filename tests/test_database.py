@@ -71,3 +71,24 @@ def test_slow_queries_are_stopped(database):
     database._pool.release(connection)
     with pytest.raises(QueryFailed, match="DPY-4024|DPI-1067|ORA-"):
         database.run("select count(*) from flights a join flights b on a.distance < b.distance")
+
+
+def test_limited_reads_only_the_given_tables(database):
+    limited = database.limited_to(["FLIGHTS"])
+    assert limited.run("select count(*) from flights where rownum <= 1").rows
+    with pytest.raises(UnsafeQuery, match="There is no table"):
+        limited.run("select count(*) from airlines")
+    assert database.run("select count(*) from airlines").rows
+
+
+def test_limiting_cannot_add_a_table(database):
+    limited = database.limited_to(["flights", "ticket_fares"])
+    assert limited.tables == ["flights"]
+    with pytest.raises(UnsafeQuery, match="There is no table"):
+        limited.run("select count(*) from ticket_fares")
+
+
+def test_no_tables_reads_nothing(database):
+    limited = database.limited_to([])
+    with pytest.raises(UnsafeQuery):
+        limited.run("select count(*) from flights")
