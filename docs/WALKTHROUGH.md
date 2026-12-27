@@ -213,7 +213,8 @@ collection, like a `UserRepository` in Spring.
 - An id that isn't a real `ObjectId` gives an empty list instead of crashing.
 
 **`backend/app/routers/auth.py`** holds the endpoints for accounts, like a
-`@RestController` in Spring. It has two: `POST /auth/register` and `POST /auth/login`.
+`@RestController` in Spring. It has three: `POST /auth/register`, `POST /auth/login` and
+`GET /auth/me`.
 
 Register:
 - FastAPI checks the body against `UserCreate` before the function runs. A bad email or a
@@ -240,6 +241,22 @@ Login:
   password.
 - A right password returns a `Token`. Its `sub` is the user's id, and it expires after
   `ACCESS_TOKEN_EXPIRE_MINUTES`.
+
+Me:
+- `GET /auth/me` returns the signed-in user. All the work happens in `CurrentUser`, from
+  `dependencies.py`, before the function runs.
+
+**`backend/app/dependencies.py`** holds `CurrentUser`. A route that lists
+`user: CurrentUser` can only be reached with a valid token, like a Spring Security
+filter, but for that one route.
+- Look at: `oauth2_scheme`. It reads `Authorization: Bearer <token>` from the request. With
+  no header it answers `401` itself. `tokenUrl` tells the **Authorize** button in `/docs`
+  where to log in.
+- Look at: `get_current_user`. It reads the token, then finds the user by the token's
+  `sub`. An expired, changed or forged token, or a user who no longer exists, all get the
+  same `401`.
+- Look at: `CurrentUser`. It is the type and the dependency in one name, so a route just
+  writes `user: CurrentUser`.
 
 **`backend/app/main.py`** builds the app. `lifespan` opens the MongoDB client and makes
 the indexes when the app starts, and closes the client when it stops. `include_router`
