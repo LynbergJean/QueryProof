@@ -258,6 +258,20 @@ filter, but for that one route.
 - Look at: `CurrentUser`. It is the type and the dependency in one name, so a route just
   writes `user: CurrentUser`.
 
+**`tests/test_auth.py`** checks register, login and `/auth/me` against the MongoDB from
+`docker compose`. `pyproject.toml` adds `backend` to `pythonpath`, so tests can import
+`app`, and adds the `mongo` marker. Run only these with `uv run pytest -m mongo`.
+- Look at: the `db` fixture. It empties the test database, runs `prepare()` so the unique
+  email index exists, and empties it again afterwards. Without `prepare()`, a second
+  account with the same email would go through. It refuses to run if the test and main
+  database names are the same.
+- Look at: the `api` fixture. `dependency_overrides` swaps `get_db` for the test database,
+  and `ASGITransport` sends requests straight to the app without starting a server. The
+  app's `lifespan` doesn't run, so the main database is never touched.
+- Look at: `test_me_refuses_a_bad_token`. One test, run once for each bad token: garbage,
+  expired, wrong key, no expiry, unsigned, a user who doesn't exist, and an id that isn't
+  real.
+
 **`backend/app/main.py`** builds the app. `lifespan` opens the MongoDB client and makes
 the indexes when the app starts, and closes the client when it stops. `include_router`
 adds the `/auth` endpoints. Start it from `backend/` with
