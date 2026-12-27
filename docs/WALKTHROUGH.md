@@ -213,8 +213,8 @@ collection, like a `UserRepository` in Spring.
 - An id that isn't a real `ObjectId` gives an empty list instead of crashing.
 
 **`backend/app/routers/auth.py`** holds the endpoints for accounts, like a
-`@RestController` in Spring. It has three: `POST /auth/register`, `POST /auth/login` and
-`GET /auth/me`.
+`@RestController` in Spring. It has four: `POST /auth/register`, `POST /auth/login`,
+`GET /auth/me` and `GET /auth/me/activity`.
 
 Register:
 - FastAPI checks the body against `UserCreate` before the function runs. A bad email or a
@@ -246,6 +246,12 @@ Me:
 - `GET /auth/me` returns the signed-in user. All the work happens in `CurrentUser`, from
   `dependencies.py`, before the function runs.
 
+Activity:
+- `GET /auth/me/activity` returns the signed-in user's own audit records, newest first,
+  through `audit.for_user`. The id comes from the token, never from the request, so no one
+  can ask for someone else's records. A failed login with the user's email is in the list,
+  so people can see when someone tried to get into their account.
+
 **`backend/app/dependencies.py`** holds `CurrentUser`. A route that lists
 `user: CurrentUser` can only be reached with a valid token, like a Spring Security
 filter, but for that one route.
@@ -258,7 +264,7 @@ filter, but for that one route.
 - Look at: `CurrentUser`. It is the type and the dependency in one name, so a route just
   writes `user: CurrentUser`.
 
-**`tests/test_auth.py`** checks register, login and `/auth/me` against the MongoDB from
+**`tests/test_auth.py`** checks register, login, `/auth/me` and `/auth/me/activity` against the MongoDB from
 `docker compose`. `pyproject.toml` adds `backend` to `pythonpath`, so tests can import
 `app`, and adds the `mongo` marker. Run only these with `uv run pytest -m mongo`.
 - Look at: the `db` fixture. It empties the test database, runs `prepare()` so the unique
@@ -268,6 +274,8 @@ filter, but for that one route.
 - Look at: the `api` fixture. `dependency_overrides` swaps `get_db` for the test database,
   and `ASGITransport` sends requests straight to the app without starting a server. The
   app's `lifespan` doesn't run, so the main database is never touched.
+- Look at: `test_my_activity_lists_only_my_events_newest_first`. Two users act, and each
+  sees only their own records.
 - Look at: `test_me_refuses_a_bad_token`. One test, run once for each bad token: garbage,
   expired, wrong key, no expiry, unsigned, a user who doesn't exist, and an id that isn't
   real.
