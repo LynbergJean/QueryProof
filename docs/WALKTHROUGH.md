@@ -213,7 +213,9 @@ collection, like a `UserRepository` in Spring.
 - An id that isn't a real `ObjectId` gives an empty list instead of crashing.
 
 **`backend/app/routers/auth.py`** holds the endpoints for accounts, like a
-`@RestController` in Spring. For now it has one: `POST /auth/register`.
+`@RestController` in Spring. It has two: `POST /auth/register` and `POST /auth/login`.
+
+Register:
 - FastAPI checks the body against `UserCreate` before the function runs. A bad email or a
   password shorter than 8 characters gets `422` and never reaches the database.
 - Look at: `hash_password(...)`. Only the hash is saved. `get_secret_value()` is the one
@@ -224,6 +226,20 @@ collection, like a `UserRepository` in Spring.
   caller's IP address.
 - `response_model=UserPublic` decides what the reply holds, so the password hash is never
   sent back.
+
+Login:
+- It reads a form, not JSON: `username` and `password`, the OAuth2 password flow. That's
+  what the **Authorize** button in `/docs` sends. `username` holds the email. Reading
+  forms needs the `python-multipart` package.
+- Look at: `verify_password(..., user.hashed_password if user else None)`. For an unknown
+  email it still checks a password against a hash, so a wrong email takes as long as a
+  wrong password. Timing can't tell anyone which emails have accounts.
+- Both mistakes get the same reply: `401` with "Wrong email or password.".
+- Look at: `LOGIN_FAILED`. Each failed try is saved with the email that was typed, and the
+  user's id when the email belongs to someone. That shows when someone is guessing a
+  password.
+- A right password returns a `Token`. Its `sub` is the user's id, and it expires after
+  `ACCESS_TOKEN_EXPIRE_MINUTES`.
 
 **`backend/app/main.py`** builds the app. `lifespan` opens the MongoDB client and makes
 the indexes when the app starts, and closes the client when it stops. `include_router`
