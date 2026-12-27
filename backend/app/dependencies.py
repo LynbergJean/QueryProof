@@ -32,3 +32,12 @@ async def get_current_user(
 
 
 CurrentUser = Annotated[UserInDB, Depends(get_current_user)]
+
+
+async def get_admin(user: CurrentUser) -> UserInDB:
+    if not user.is_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only admins can do this.")
+    return user
+
+
+AdminUser = Annotated[UserInDB, Depends(get_admin)]
