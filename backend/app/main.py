@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.settings import settings
 from app.db.mongo_db import create_client, prepare
-from app.routers import auth
+from app.routers import admin, auth
 
 
 @asynccontextmanager
@@ -19,6 +19,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
 app.include_router(auth.router)
+app.include_router(admin.router)
 
 
 @app.exception_handler(RequestValidationError)

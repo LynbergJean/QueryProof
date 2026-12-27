@@ -3,8 +3,7 @@ from pydantic import BaseModel, field_validator
 from app.models.users import ObjectIdStr
 
 
-class Permission(BaseModel):
-    user_id: ObjectIdStr
+class TableAccess(BaseModel):
     tables: list[str]
 
     @field_validator("tables")
@@ -23,3 +22,7 @@ class Permission(BaseModel):
     
         cleaned.sort()
         return cleaned
+
+
+class Permission(TableAccess):
+    user_id: ObjectIdStr

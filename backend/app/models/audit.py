@@ -10,6 +10,7 @@ class AuditAction(StrEnum):
     REGISTER = "register"
     LOGIN = "login"
     LOGIN_FAILED = "login_failed"
+    TABLES_CHANGED = "tables_changed"
 
 
 class AuditEvent(BaseModel):

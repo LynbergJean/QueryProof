@@ -12,6 +12,7 @@ def create_client() -> AsyncMongoClient:
 async def prepare(db: AsyncDatabase) -> None:
     await db.users.create_index("email", unique=True)
     await db.audit_logs.create_index([("user_id", ASCENDING), ("at", DESCENDING)])
+    await db.permissions.create_index("user_id", unique=True)
 
 
 async def get_db(request: Request) -> AsyncDatabase:
