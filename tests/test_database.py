@@ -76,7 +76,7 @@ def test_slow_queries_are_stopped(database):
 def test_limited_reads_only_the_given_tables(database):
     limited = database.limited_to(["FLIGHTS"])
     assert limited.run("select count(*) from flights where rownum <= 1").rows
-    with pytest.raises(UnsafeQuery, match="There is no table"):
+    with pytest.raises(UnsafeQuery, match="Access denied: this account can't read AIRLINES"):
         limited.run("select count(*) from airlines")
     assert database.run("select count(*) from airlines").rows
 

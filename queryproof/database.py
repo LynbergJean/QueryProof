@@ -8,10 +8,14 @@ from dataclasses import dataclass
 import oracledb
 
 from .config import ORACLE_DSN, OWNER, READER, secret
-from .guard import check
+from .guard import CheckedQuery, UnsafeQuery, check
 
 MAX_ROWS = 200
 TIMEOUT_SECONDS = 30
+
+
+class AccessDenied(UnsafeQuery):
+    pass
 
 
 class QueryFailed(RuntimeError):
@@ -31,6 +35,7 @@ class Database:
 
     def __init__(self, tables: Collection[str], size: int = 2):
         self.tables = tables
+        self.hidden: list[str] = []
         self._pool = oracledb.create_pool(
             user=READER,
             password=secret("QP_READER_PASSWORD"),
@@ -48,7 +53,7 @@ class Database:
 
     def run(self, sql: str, max_rows: int = MAX_ROWS) -> Result:
         """Check and run one query. Raises UnsafeQuery or QueryFailed."""
-        checked = check(sql, self.tables)
+        checked = self.check_query(sql)
         started = time.perf_counter()
         try:
             with self._pool.acquire() as connection, connection.cursor() as cursor:
@@ -62,10 +67,30 @@ class Database:
             columns, rows[:max_rows], len(rows) > max_rows, time.perf_counter() - started
         )
 
+    def check_query(self, sql: str) -> CheckedQuery:
+        try:
+            return check(sql, self.tables)
+        except UnsafeQuery as refused:
+            if not self.hidden:
+                raise
+            try:
+                wider = check(sql, [*self.tables, *self.hidden])
+            except UnsafeQuery:
+                raise refused from None
+            denied = sorted(wider.tables - {table.upper() for table in self.tables})
+            if not denied:
+                raise refused
+            readable = ", ".join(sorted(table.upper() for table in self.tables)) or "no tables"
+            raise AccessDenied(
+                f"Access denied: this account can't read {', '.join(denied)}. "
+                f"It can read {readable}."
+            ) from None
+
     def limited_to(self, tables: Collection[str]) -> "Database":
         allowed = {table.upper() for table in tables}
         limited = copy.copy(self)
         limited.tables = [table for table in self.tables if table.upper() in allowed]
+        limited.hidden = [*self.hidden, *(t for t in self.tables if t.upper() not in allowed)]
         return limited
 
     def close(self) -> None:
