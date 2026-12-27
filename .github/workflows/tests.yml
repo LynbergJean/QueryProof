@@ -6,14 +6,29 @@ permissions:
   contents: read
 
 jobs:
-  tests:
+  fast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9.0.0
+      - name: Install the project
+        run: uv sync --locked
+      - name: Start MongoDB
+        run: |
+          cp .env.example .env
+          docker compose up --detach --wait mongo
+      - name: Run the tests that do not need Oracle
+        run: uv run pytest -q -m "not db"
+
+  oracle:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/database
-      - name: Run every test, including the golden queries
-        run: uv run pytest -q
+      - name: Run the tests that need Oracle, including the golden queries
+        run: uv run pytest -q -m db
       - name: Score the guide search
         run: |
           uv run python -m evals.retrieval --scope core --min-recall 90
