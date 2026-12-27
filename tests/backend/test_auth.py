@@ -3,41 +3,13 @@ from datetime import UTC, datetime, timedelta
 import jwt
 import pytest
 from bson import ObjectId
-from httpx import ASGITransport, AsyncClient
 
 from app.core.security import ALGORITHM, create_access_token
 from app.core.settings import settings
-from app.db.mongo_db import create_client, get_db, prepare
-from app.main import app
 
 pytestmark = [pytest.mark.mongo, pytest.mark.anyio]
 
 ADA = {"email": "Ada@Example.com", "full_name": "Ada Lovelace", "password": "correct horse"}
-
-
-@pytest.fixture
-def anyio_backend():
-    return "asyncio"
-
-
-@pytest.fixture
-async def db():
-    assert settings.MONGO_TEST_DB_NAME != settings.MONGO_MAIN_DB_NAME
-    client = create_client()
-    await client.drop_database(settings.MONGO_TEST_DB_NAME)
-    database = client[settings.MONGO_TEST_DB_NAME]
-    await prepare(database)
-    yield database
-    await client.drop_database(settings.MONGO_TEST_DB_NAME)
-    await client.close()
-
-
-@pytest.fixture
-async def api(db):
-    app.dependency_overrides[get_db] = lambda: db
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        yield client
-    app.dependency_overrides.clear()
 
 
 async def register(api, **changes):
