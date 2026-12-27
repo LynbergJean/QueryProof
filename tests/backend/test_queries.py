@@ -1,0 +1,161 @@
+import pytest
+from queryproof.database import Result
+from queryproof.guard import check
+from queryproof.models import Reply, ToolCall, Usage
+from queryproof.semantic import Guide
+
+from app.core.agents import AgentMaker, get_agent_maker
+from app.main import app
+
+pytestmark = [pytest.mark.mongo, pytest.mark.anyio]
+
+COUNT = "select count(*) from flights"
+
+
+class ScriptedModel:
+    model = "gemini-helium"
+    waited = 0.0
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.calls = 0
+
+    def start(self, system, tools, schema, effort):
+        return self
+
+    def ask(self, text):
+        return self.next()
+
+    def answer_tools(self, results):
+        return self.next()
+
+    def next(self):
+        self.calls += 1
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+class FakeOracle:
+    def __init__(self, tables):
+        self.tables = tables
+        self.limited = None
+
+    def limited_to(self, tables):
+        allowed = {table.upper() for table in tables}
+        self.limited = FakeOracle([table for table in self.tables if table.upper() in allowed])
+        return self.limited
+
+    def run(self, sql):
+        check(sql, self.tables)
+        return Result(["TOTAL"], [(42,)], False, 0.0)
+
+
+def run_sql(sql):
+    return Reply(calls=[ToolCall("t1", "run_sql", {"query": sql})], usage=Usage(100, 0, 0, 10))
+
+
+def final(sql=COUNT, status="answered"):
+    return Reply(
+        final={"status": status, "answer": "There were 42.", "sql": sql},
+        usage=Usage(100, 0, 0, 10),
+    )
+
+
+@pytest.fixture
+def oracle():
+    return FakeOracle(Guide("all").tables)
+
+
+@pytest.fixture
+def script(oracle):
+    model = ScriptedModel()
+    app.dependency_overrides[get_agent_maker] = lambda: AgentMaker(oracle, Guide("all"), model)
+    yield model.replies
+    app.dependency_overrides.pop(get_agent_maker, None)
+
+
+@pytest.fixture
+def give_tables(api, make_user):
+    async def give(user_id, tables):
+        _, admin_headers = await make_user("admin@example.com", is_admin=True)
+        url = f"/admin/users/{user_id}/tables"
+        response = await api.put(url, json={"tables": tables}, headers=admin_headers)
+        assert response.status_code == 200
+
+    return give
+
+
+async def ask(api, headers, question="How many flights were there?"):
+    return await api.post("/queries", json={"question": question}, headers=headers)
+
+
+async def test_a_user_with_no_tables_is_refused_before_the_ai_runs(api, make_user, script):
+    _, headers = await make_user("user@example.com")
+    response = await ask(api, headers)
+    assert response.status_code == 403
+    assert response.json() == {"detail": "You can't query any tables yet. Ask an admin for access."}
+
+
+async def test_an_answer_comes_back_with_its_table(api, db, make_user, give_tables, script, oracle):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["flights"])
+    script.extend([run_sql(COUNT), final()])
+    response = await ask(api, headers)
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "answered",
+        "answer": "There were 42.",
+        "sql": COUNT,
+        "table": {"columns": ["TOTAL"], "rows": [[42]], "truncated": False},
+        "seconds": 0.0,
+    }
+    assert oracle.limited.tables == ["flights"]
+    event = await db.audit_logs.find_one({"action": "query"})
+    assert str(event["user_id"]) == user_id
+    assert event["detail"] == {"question": "How many flights were there?", "status": "answered"}
+
+
+async def test_a_table_the_user_lacks_is_refused_whatever_the_ai_writes(
+    api, make_user, give_tables, script
+):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["airlines"])
+    script.extend([final(sql=COUNT)])
+    response = await ask(api, headers)
+    body = response.json()
+    assert response.status_code == 200
+    assert body["status"] == "failed"
+    assert "There is no table" in body["answer"]
+    assert body["sql"] is None and body["table"] is None
+
+
+async def test_a_refused_query_goes_back_to_the_ai(api, make_user, give_tables, script):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["airlines"])
+    script.extend([run_sql(COUNT), final(sql=None, status="cannot_answer")])
+    body = (await ask(api, headers)).json()
+    assert body["status"] == "cannot_answer"
+    assert body["table"] is None
+
+
+async def test_a_blank_question_is_refused(api, make_user, script):
+    _, headers = await make_user("user@example.com")
+    assert (await ask(api, headers, question="")).status_code == 422
+
+
+async def test_queries_need_a_token(api, script):
+    assert (await api.post("/queries", json={"question": "Hi"})).status_code == 401
+
+
+async def test_an_ai_failure_is_502_and_logged(api, db, make_user, give_tables, script):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["flights"])
+    script.append(RuntimeError("API key not valid: secret-detail"))
+    response = await ask(api, headers)
+    assert response.status_code == 502
+    assert response.json() == {"detail": "The AI service didn't answer. Try again later."}
+    assert "secret-detail" not in response.text
+    event = await db.audit_logs.find_one({"action": "query"})
+    assert event["detail"]["status"] == "error"

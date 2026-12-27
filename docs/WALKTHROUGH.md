@@ -171,15 +171,23 @@ for each job, so a password or its hash can't end up in an API response by mista
   is refused.
 - This list is what makes the permissions safe. The plan is to pass it to `guard.check`
   in place of the full table list, so code, not the AI, decides what a user can see.
-  Admins can set it now, but nothing passes it to `guard.check` yet.
+  `POST /queries` does this through `Database.limited_to`.
 
 **`backend/app/models/audit.py`** describes one entry in the log of user actions, saved
 in the `audit_logs` collection. Each entry says what happened, who did it, from which IP
 address, and when.
 - Look at: `AuditAction`. It lists every action that can be logged: `register`, `login`,
-  `login_failed` and `tables_changed`. Add a name here for each new action, such as running a query.
+  `login_failed`, `tables_changed` and `query`. Add a name here for each new action, such as running a query.
 - Look at: `user_id`. It can be empty, for a failed sign-in with an email that has no
   account. `detail` then keeps the email that was tried. It never keeps a password.
+
+**`backend/app/models/queries.py`** describes a question and its answer.
+- `QueryRequest` is what a user sends: one question, up to 500 characters.
+- `QueryAnswer` is what comes back: the status, the answer in plain words, the SQL, the
+  result as a `QueryTable` (columns, rows, and whether rows were cut off), and how many
+  seconds it took.
+- `status` is one of `answered`, `needs_clarification`, `cannot_answer` or `failed`, the
+  same statuses the agent uses.
 
 **`backend/app/models/tokens.py`** is what a login sends back: the token, and the word
 `bearer`, which tells the client to send it as `Authorization: Bearer <token>`.
@@ -282,6 +290,33 @@ filter, but for that one route.
   isn't an admin gets `403 Forbidden`. `401` means "we don't know who you are". `403`
   means "we know, and you can't do this".
 
+**`backend/app/core/agents.py`** connects the backend to the agent in `queryproof/`.
+- Look at: `AgentMaker`. It holds the parts that are slow to make or must be shared: the
+  Oracle connection pool, the guide and the model client. The app makes one when it
+  starts.
+- Look at: `for_tables`. It makes a new `Agent` for one request, with the database
+  limited to that user's tables. A new agent costs about 3 ms, so there's no need to
+  share one between users.
+- Look at: `get_agent_maker`. Routes get the `AgentMaker` with `Depends`, so a test can
+  swap in a scripted model and a fake database.
+
+**`backend/app/routers/queries.py`** holds `POST /queries`: a signed-in user asks a
+question and gets an answer.
+- Look at: `tables_for`. A user with no tables gets `403` before the AI is called, so
+  their question costs nothing.
+- Look at: `agents.for_tables(tables)`. The AI can write any SQL, but the database copy it
+  gets refuses every table the user wasn't given. A refusal goes back to the AI as an
+  error, the same as a typo, so it can try again or say it can't answer.
+- Look at: `run_in_threadpool`. The agent is ordinary blocking code: it waits on the
+  model and on Oracle. Running it in a thread keeps the server free to answer other
+  requests in the meantime.
+- Look at: `except Exception`. If the AI service fails, the user gets `502` and a short
+  message, never the provider's error text, which could hold details about the key.
+- Look at: `record_query`. Every question is saved in the audit log with its outcome,
+  including failures.
+- `sql` is sent back only when the status is `answered`, so a refused query isn't shown
+  as if it were the answer.
+
 **`backend/app/routers/admin.py`** holds the endpoints only admins can use.
 `GET /admin/users/{user_id}/tables` shows a user's tables, and
 `PUT /admin/users/{user_id}/tables` replaces them.
@@ -318,6 +353,16 @@ shares. pytest finds them here without an import.
   expired, wrong key, no expiry, unsigned, a user who doesn't exist, and an id that isn't
   real.
 
+**`tests/backend/test_queries.py`** checks `POST /queries` with a scripted model and a
+fake database that uses the real guard, so it needs no API key and no Oracle.
+- Look at: `FakeOracle.limited_to`. It works like the real one, and the tests check which
+  tables the agent was given.
+- Look at: `test_a_table_the_user_lacks_is_refused_whatever_the_ai_writes`. The scripted
+  AI answers with SQL for a table the user doesn't have, and the answer is `failed` with
+  no SQL and no table.
+- Look at: `test_an_ai_failure_is_502_and_logged`. The model raises an error, and the
+  user gets `502` without the error's text.
+
 **`tests/backend/test_admin.py`** checks the table permissions: a new user has none,
 names are cleaned, setting again replaces the list, unknown or blank names are refused,
 an unknown user is `404`, a regular user gets `403`, and no token gets `401`.
@@ -326,6 +371,9 @@ an unknown user is `404`, a regular user gets `403`, and no token gets `401`.
 the indexes when the app starts, and closes the client when it stops. `include_router`
 adds the `/auth` endpoints. Start it from `backend/` with
 `uv run uvicorn app.main:app --reload`.
+- Look at: `create_agent_maker()` in `lifespan`. The app opens the Oracle connection pool
+  when it starts and closes it when it stops. So the app needs Oracle running and a model
+  API key in `.env` to start.
 - Look at: `hide_inputs`. When a request fails validation, FastAPI's normal `422` reply
   repeats what was sent, including a password. This keeps only where the problem is, what
   it is, and its type.
