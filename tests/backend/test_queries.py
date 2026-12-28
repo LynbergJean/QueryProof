@@ -106,7 +106,9 @@ def give_tables(api, make_user):
 
 
 async def ask(api, headers, question="How many flights were there?"):
-    return await api.post("/queries", json={"question": question}, headers=headers)
+    return await api.post(
+        "/queries", json={"question": question, "auto_run": True}, headers=headers
+    )
 
 
 async def test_a_user_with_no_tables_is_refused_before_the_ai_runs(api, make_user, script):
@@ -132,6 +134,12 @@ async def test_an_answer_comes_back_with_its_table(api, db, make_user, give_tabl
         "model": "gemini-helium",
         "level": None,
         "retried_from": None,
+        "thread_id": None,
+        "pending": [],
+        "queries": [
+            {"sql": COUNT, "proposed": None, "ok": True, "problem": None, "error": None,
+             "approval": None}
+        ],
     }
     assert oracle.limited.tables == ["flights"]
     event = await db.audit_logs.find_one({"action": "query"})
@@ -480,7 +488,7 @@ async def test_a_user_can_pick_the_model(api, make_user, give_tables, tiers):
     tiers[TIERS["hard"]].replies.append(final())
     response = await api.post(
         "/queries",
-        json={"question": "How many flights were there?", "model": TIERS["hard"]},
+        json={"question": "How many flights were there?", "model": TIERS["hard"], "auto_run": True},
         headers=headers,
     )
     body = response.json()
@@ -503,9 +511,9 @@ async def test_a_failed_answer_is_retried_and_the_retry_is_logged(
     user_id, headers = await make_user("user@example.com")
     await give_tables(user_id, ["flights"])
     tiers[TIERS["simple"]].replies.append(Reply(stopped="max_tokens"))
-    tiers[TIERS["hardest"]].replies.append(final())
+    tiers[TIERS["standard"]].replies.append(final())
     body = (await ask(api, headers)).json()
-    assert body["status"] == "answered" and body["model"] == TIERS["hardest"]
+    assert body["status"] == "answered" and body["model"] == TIERS["standard"]
     assert body["retried_from"] == TIERS["simple"]
     event = await db.audit_logs.find_one({"action": "query"})
     assert event["detail"]["retried_from"] == TIERS["simple"]

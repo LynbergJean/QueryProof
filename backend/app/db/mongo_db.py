@@ -19,6 +19,7 @@ async def prepare(db: AsyncDatabase) -> None:
     await db.restrictions.create_index([("user_id", ASCENDING), ("lifted_at", ASCENDING)])
     await db.appeals.create_index("restriction_id", unique=True)
     await db.appeals.create_index([("status", ASCENDING), ("at", ASCENDING)])
+    await db.query_threads.create_index("expires_at", expireAfterSeconds=0)
 
 
 async def get_db(request: Request) -> AsyncDatabase:

@@ -12,7 +12,8 @@ and picks the model that answers it.
 
 A user can also name a model, and then the router only passes it on. If the router
 fails, the question goes to the standard model, which the evals have checked. If a
-model the router picked fails to answer, the agent tries once more with the hardest.
+model the router picked fails to answer, the agent tries once more with the model
+escalate names: the standard model after a cheap one, the hardest after the rest.
 """
 
 from dataclasses import dataclass
@@ -38,6 +39,20 @@ TIERS: dict[str, str] = {
 FALLBACK: Difficulty = "standard"
 HARDEST = TIERS["hardest"]
 CHOICES = (AUTO, *TIERS.values())
+
+
+def escalate(model: str) -> str | None:
+    """The model to try once more with, after this one failed to answer.
+
+    A cheap model goes up to the standard one, which answers almost everything for a
+    fraction of the hardest model's price. The standard and hard models go up to the
+    hardest. The hardest, or a model that isn't a level, has nowhere to go.
+    """
+    levels = list(TIERS.values())
+    if model not in levels or model == HARDEST:
+        return None
+    standard = TIERS[FALLBACK]
+    return standard if levels.index(model) < levels.index(standard) else HARDEST
 
 ROUTE_RULES = """\
 You judge how hard it is to answer a question about a database by writing Oracle SQL.
