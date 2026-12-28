@@ -92,10 +92,10 @@ class Pacer:
         return start - now
 
 
-def _read_final(text: str | None, usage: Usage) -> Reply:
+def _read_final(text: str | None, required: set[str], usage: Usage) -> Reply:
     try:
         final = json.loads(text or "")
-        if isinstance(final, dict) and {"status", "answer", "sql"} <= final.keys():
+        if isinstance(final, dict) and required <= final.keys():
             return Reply(final=final, usage=usage)
     except json.JSONDecodeError:
         pass
@@ -105,8 +105,9 @@ def _read_final(text: str | None, usage: Usage) -> Reply:
 class LangChainConversation:
     """One conversation with a model: the whole history is sent each time."""
 
-    def __init__(self, chat, system: str, pacer: Pacer):
+    def __init__(self, chat, system: str, required: set[str], pacer: Pacer):
         self._chat, self._pacer, self.waited = chat, pacer, 0.0
+        self._required = required
         self._messages: list = [SystemMessage(system)]
 
     def ask(self, text: str) -> Reply:
@@ -139,7 +140,7 @@ class LangChainConversation:
             return Reply(calls=calls, usage=usage)
         stopped = response.response_metadata.get("status")
         if stopped == "completed":
-            return _read_final(response.text, usage)
+            return _read_final(response.text, self._required, usage)
         return Reply(stopped=stopped or "no reason given", usage=usage)
 
 
@@ -195,5 +196,6 @@ class ModelClient:
 
     def start(self, system: str, tools: list[dict], schema: dict, effort: str) -> Conversation:
         chat = chat_model(self.model, schema, effort, self._settings)
-        chat = chat.bind_tools([{"type": "function", "function": tool} for tool in tools])
-        return LangChainConversation(chat, system, self._pacer)
+        if tools:
+            chat = chat.bind_tools([{"type": "function", "function": tool} for tool in tools])
+        return LangChainConversation(chat, system, set(schema["required"]), self._pacer)
