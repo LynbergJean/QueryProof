@@ -494,6 +494,29 @@ holds only one ticket in ten.
 - Look at: `problems`. If the tables change and the guide doesn't, a test fails. A
   wrong guide is worse than no guide, because the AI believes it.
 
+**`queryproof/schema_map.py`** makes the map of the database that users will see: each
+table, its columns and key, and the links between tables.
+- Look at: where the links come from. Only Oracle's *foreign keys*, the links the
+  database itself enforces. Nothing is guessed, by a person or an AI, so the map can't
+  show a link that doesn't exist. A join the guide describes but Oracle doesn't enforce,
+  like matching weather to flights by date, isn't on the map.
+- Look at: `read_map`. Three queries on Oracle's catalog: `all_tab_columns` for the
+  columns, `all_constraints` with type `P` for primary keys and type `R` for foreign
+  keys. Four tables have no primary key, and the map says so.
+- Look at: `meaning` and `rows`. The plain-English description and the row count come
+  from the guide, so a user sees what a table is for, not just its name.
+- Look at: `for_tables`. A user sees only their own tables, and only links where both
+  ends are theirs, so the map never reveals a table they can't read.
+
+**`scripts/build_map.py`** builds the map once and saves it in **`semantic/map.json`**:
+21 tables and 26 links. Run it again only after the tables change.
+
+**`tests/test_schema_map.py`** keeps the map exact. `test_the_saved_map_matches_oracle`
+builds the map again from Oracle and compares it with the saved file, so if the tables
+change and the map doesn't, the Oracle tests on GitHub fail. The other tests check that
+every link joins real columns, every key is a real column, and a user sees only their
+tables.
+
 **`queryproof/retrieval.py`** finds the parts of the guide that fit a question. This is
 the R in *RAG* (retrieval-augmented generation: look something up first, then answer
 with it). It uses *BM25*, a scoring formula in which rare shared words count more than
