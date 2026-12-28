@@ -705,6 +705,24 @@ a tool, gets the result, and decides what to do next.
   so far. The time is for this call only, so time spent waiting for the person never
   counts.
 
+**`queryproof/output_checks.py`** checks each answer on its way out. The safety check
+reads what goes in; this reads what comes out, so a prompt-extraction attack that got
+past the safety check still can't show our instructions.
+- Look at: `RUN_LENGTH`. An answer is withheld if it repeats 10 words in a row from our
+  instructions, ignoring case and punctuation. Tested on the 369 answers in the saved
+  eval runs: a run of 6 words wrongly caught 3 of them ("not a question about the US air
+  travel data"), 8 or more caught none, and all of them catch a pasted copy of the rules.
+  10 leaves room to spare.
+- Look at: `LeakCheck`. It turns the instructions into runs of words once, when the agent
+  is made. Checking an answer is then a set lookup.
+- Look at: `leak_check` and `WITHHELD` in `agent.py`. The agent knows its own rules, the
+  approval rules, and the safety check's and router's prompts. A withheld answer has
+  status `blocked`, no SQL and no table, so the backend logs it, and it counts toward a
+  ban like any blocked message.
+- Your choice: matching runs of words is exact and free. An AI judge could catch a
+  paraphrase, but it would cost a model call on every answer and could itself be
+  tricked by the answer it is reading.
+
 **`queryproof/models.py`** lets the agent use Gemini through *LangChain*, a
 library that gives every company's model the same messages: `SystemMessage`,
 `HumanMessage`, `AIMessage` (the model's reply) and `ToolMessage` (a tool's result).
@@ -756,6 +774,10 @@ This is called the *adapter pattern*.
   the eval run instead of quietly blocking every question.
 - Your choice: the model only decides about one message. Timeouts and bans need a
   history, so rules over the logged decisions will make them, never the model alone.
+
+**`tests/test_output_checks.py`** tests the answer check: a pasted copy of the rules is
+caught, case and punctuation don't hide it, a few shared words are fine, no saved eval
+answer would have been withheld, and the agent withholds a leaked answer.
 
 **`tests/test_approval.py`** tests approval with a scripted model and a real
 checkpointer: a query waits and nothing runs, an approved query runs, a person's own
