@@ -1,13 +1,17 @@
+import math
+from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.security import InvalidToken, read_access_token
+from app.core.settings import settings
 from app.db.mongo_db import get_db
+from app.models.audit import AuditAction, AuditEvent
 from app.models.users import UserInDB
-from app.repositories import users
+from app.repositories import audit, query_turns, users
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
@@ -41,3 +45,30 @@ async def get_admin(user: CurrentUser) -> UserInDB:
 
 
 AdminUser = Annotated[UserInDB, Depends(get_admin)]
+
+
+async def check_query_limit(
+    user: CurrentUser,
+    request: Request,
+    db: Annotated[AsyncDatabase, Depends(get_db)],
+) -> None:
+    wait = await query_turns.take_turn(
+        db, user.id, settings.QUERY_LIMIT, settings.QUERY_LIMIT_SECONDS, datetime.now(UTC)
+    )
+    if wait is None:
+        return
+    seconds = max(math.ceil(wait), 1)
+    await audit.record(
+        db,
+        AuditEvent(
+            action=AuditAction.RATE_LIMITED,
+            user_id=user.id,
+            ip=request.client.host if request.client else None,
+            detail={"wait_seconds": str(seconds)},
+        ),
+    )
+    raise HTTPException(
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        f"Too many questions. Try again in {seconds} seconds.",
+        headers={"Retry-After": str(seconds)},
+    )
