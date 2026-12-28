@@ -7,7 +7,7 @@ different question, which only the evals can answer.
 
 import pytest
 
-from queryproof.agent import MAX_TURNS, Agent
+from queryproof.agent import MAX_TURNS, RULES, Agent
 from queryproof.database import QueryFailed, Result
 from queryproof.guard import check
 from queryproof.models import Reply, ToolCall, Usage
@@ -27,11 +27,12 @@ class ScriptedModel:
         self.results = []
 
     def start(self, system, tools, schema, effort):
-        self.prompt = system
+        self.prompt = self.system = system
         return self
 
     def ask(self, text):
         self.prompt += text
+        self.asked = text
         return self.replies.pop(0)
 
     def answer_tools(self, results):
@@ -150,3 +151,9 @@ def test_keeps_every_step_and_adds_up_the_tokens():
     answer, _, _ = ask(call(COUNT), call("select 1 from flights"), final())
     assert [step.tool for step in answer.steps] == ["run_sql", "run_sql"]
     assert answer.usage == Usage(300, 0, 0, 30)
+
+
+def test_the_users_words_are_never_mixed_with_the_instructions():
+    _, model, _ = ask(final())
+    assert model.asked == "How many flights were cancelled?"
+    assert "Notes from the guide" in model.system and model.system.startswith(RULES)

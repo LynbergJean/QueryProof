@@ -207,17 +207,17 @@ class Agent:
     def ask(self, question: str) -> Answer:
         started = time.perf_counter()
         answer = Answer(question, self.model.model, self.mode, status="failed", text="")
-        prompt = f"Question: {question}"
+        system = self.system
         if self.mode == "search":
             topics = self.retriever.search(question)
             answer.topics = [topic.name for topic in topics]
             notes = "\n\n".join(topic.render() for topic in topics)
-            prompt = f"Notes from the guide that may help:\n\n{notes}\n\n{prompt}"
-        conversation = self.model.start(self.system, self.tools, ANSWER_SCHEMA, self.effort)
+            system = f"{system}\n\nNotes from the guide that may help:\n\n{notes}"
+        conversation = self.model.start(system, self.tools, ANSWER_SCHEMA, self.effort)
         state = self.graph.invoke(
             {
                 "conversation": conversation,
-                "prompt": prompt,
+                "prompt": question,
                 "outputs": None,
                 "tool_rounds": 0,
                 "usage": Usage(),
