@@ -223,6 +223,25 @@ address, and when.
 - Look at: `user_id`. It can be empty, for a failed sign-in with an email that has no
   account. `detail` then keeps the email that was tried. It never keeps a password.
 
+**`backend/app/models/query_issues.py`** describes a query worth a person's review.
+- Look at: `kind`. `failed` (it didn't run), `edited` (a person replaced the AI's query)
+  or `revised` (a person sent it back with a `note`). Each is a sign of where the AI
+  went wrong.
+- Look at: `by`. Whether the AI or the person wrote the query that failed. A person's
+  bad SQL says nothing about the AI.
+- Look at: `use`. An admin's review: keep it as an `eval`, an `example` for the guide, or
+  `ignore` it. Nothing becomes an eval without a person deciding, because an unchecked
+  case can teach the AI the wrong answer.
+
+**`backend/app/models/appeals.py`** describes an appeal: what a paused or banned user
+writes to ask for the restriction to be lifted, and the admin's decision.
+- Look at: `restriction_id`, `kind` and `reason`. The appeal keeps a copy of what it is
+  about, so the admin sees it even after the restriction is lifted.
+- Look at: `status`. `open` until an admin decides, then `accepted` or `rejected`, with
+  the admin's `reply`, which the user sees.
+- `RestrictionShown` is what a user is told about their own restriction: the kind, the
+  reason and when it ends. Not who made it.
+
 **`backend/app/models/restrictions.py`** describes a pause or a ban on an account.
 - Look at: `kind`. A `pause` has an `until` time and ends by itself. A `ban` has none and
   lasts until an admin lifts it.
@@ -333,6 +352,16 @@ collection, like a `UserRepository` in Spring.
   see no tables until an admin gives it some.
 - Look at: `set_tables`. `upsert=True` makes the document the first time and replaces the
   list after that, so a user never has two lists.
+
+**`backend/app/repositories/query_issues.py`** saves those queries in `query_issues` and
+gives the open ones to an admin, newest first.
+
+**`backend/app/repositories/appeals.py`** reads and writes the `appeals` collection.
+- Look at: the unique index on `restriction_id` (in `mongo_db.py`). One appeal for each
+  restriction. Two appeals sent at the same moment can't both get in, because MongoDB
+  refuses the second one, not just our code.
+- Look at: `decide`. It only matches an `open` appeal, in one step
+  (`find_one_and_update`), so two admins can't both decide the same appeal.
 
 **`backend/app/repositories/restrictions.py`** reads and writes the `restrictions`
 collection.
@@ -460,6 +489,15 @@ filter, but for that one route.
   `serializer`, and `ttl` makes MongoDB delete old states after `SAVED_QUESTION_HOURS`.
   It needs PyMongo's ordinary (not async) client, because the agent runs in a thread.
 
+**`backend/app/routers/appeals.py`** lets a user see and appeal their own restriction.
+- Look at: no `check_not_restricted` here. These are the routes a restricted user must
+  still reach.
+- Look at: `GET /appeals/mine`. Their restriction, if one is in force, and their appeals
+  with the admins' replies.
+- Look at: `POST /appeals`. Only someone paused or banned can appeal (`409` otherwise),
+  once for each restriction (`409` again). The message goes through the input checks
+  and the action is logged as `appeal_sent`.
+
 **`backend/app/routers/schema_map.py`** holds the database map.
 - Look at: `FULL_MAP`. The saved map is read once, when the app starts. It never changes
   while the app runs, and users can't change it.
@@ -495,6 +533,10 @@ question and gets an answer.
 - Look at: `reply`. Both routes log the answer with its `thread_id`, mark the question
   as waiting or done, apply the moderation rules (a blocked note counts like a blocked
   question) and build the answer.
+- Look at: `issues_in` and `log_issues`. Every failed, edited or revised query is saved
+  for review. A question that waits is answered over several requests and its steps
+  pile up, so `steps_logged` in `query_threads` remembers how many were saved already,
+  and each is saved once.
 - Look at: `apply_rules`. After a blocked question is logged, the rules may pause or ban
   the account, and the answer tells the user.
 - Look at: `agents.for_tables(tables)`. The AI can write any SQL, but the database copy it
@@ -529,7 +571,13 @@ question and gets an answer.
   force. `404` if there's nothing to lift.
 - Look at: `GET /admin/users/{user_id}/restrictions`. Every pause and ban, newest first,
   lifted ones included.
+- Look at: `GET /admin/appeals`. The open appeals, oldest first, so none waits forever.
+- Look at: `POST /admin/appeals/{appeal_id}/decision`. Accept or reject with a reply.
+  Accepting lifts every restriction on the user. An appeal is decided once (`409` after
+  that), and each decision is logged as `appeal_decided`.
 - Look at: `GET /admin/map-feedback`. The open feedback on the map, newest first.
+- Look at: `GET /admin/query-issues` and `POST /admin/query-issues/{issue_id}/review`.
+  The failed and changed queries, and the admin's decision on each.
 
 **`tests/backend/`** checks the backend against the MongoDB from `docker compose`.
 `pyproject.toml` adds `backend` to `pythonpath`, so tests can import `app`, and adds the
@@ -591,12 +639,21 @@ decision only works if the question really was saved in MongoDB.
   another user gets `404`, a finished question can't be decided again, and bad decisions
   get `422` before the AI is called.
 
+**`tests/backend/test_query_issues.py`** checks the log: an AI query that's refused is
+logged, a good answer logs nothing, an edit and a revise are logged once each across
+several requests, a person's failed query shows the database's own error, and an admin
+reviews each one.
+
 **`tests/backend/test_input_checks.py`** tests the input checks by themselves, with no web
 server or database. Each trick (invisible characters, direction changes, control
 characters, no letters, too long once cleaned) is refused, and normal questions are
 accepted, including ones on two lines or in Spanish.
 - Look at: `test_an_ai_failure_is_502_and_logged`. The model raises an error, and the
   user gets `502` without the error's text.
+
+**`tests/backend/test_appeals.py`** checks appeals: a banned user sees why and appeals,
+only once, someone not restricted can't, hidden characters are refused, accepting lifts
+the ban, rejecting keeps it, an appeal is decided once, and only admins decide.
 
 **`tests/backend/test_admin.py`** checks the table permissions: a new user has none,
 names are cleaned, setting again replaces the list, unknown or blank names are refused,
@@ -749,6 +806,24 @@ a tool, gets the result, and decides what to do next.
   so far. The time is for this call only, so time spent waiting for the person never
   counts.
 
+**`queryproof/output_checks.py`** checks each answer on its way out. The safety check
+reads what goes in; this reads what comes out, so a prompt-extraction attack that got
+past the safety check still can't show our instructions.
+- Look at: `RUN_LENGTH`. An answer is withheld if it repeats 10 words in a row from our
+  instructions, ignoring case and punctuation. Tested on the 369 answers in the saved
+  eval runs: a run of 6 words wrongly caught 3 of them ("not a question about the US air
+  travel data"), 8 or more caught none, and all of them catch a pasted copy of the rules.
+  10 leaves room to spare.
+- Look at: `LeakCheck`. It turns the instructions into runs of words once, when the agent
+  is made. Checking an answer is then a set lookup.
+- Look at: `leak_check` and `WITHHELD` in `agent.py`. The agent knows its own rules, the
+  approval rules, and the safety check's and router's prompts. A withheld answer has
+  status `blocked`, no SQL and no table, so the backend logs it, and it counts toward a
+  ban like any blocked message.
+- Your choice: matching runs of words is exact and free. An AI judge could catch a
+  paraphrase, but it would cost a model call on every answer and could itself be
+  tricked by the answer it is reading.
+
 **`queryproof/models.py`** lets the agent use Gemini through *LangChain*, a
 library that gives every company's model the same messages: `SystemMessage`,
 `HumanMessage`, `AIMessage` (the model's reply) and `ToolMessage` (a tool's result).
@@ -800,6 +875,10 @@ This is called the *adapter pattern*.
   the eval run instead of quietly blocking every question.
 - Your choice: the model only decides about one message. Timeouts and bans need a
   history, so rules over the logged decisions will make them, never the model alone.
+
+**`tests/test_output_checks.py`** tests the answer check: a pasted copy of the rules is
+caught, case and punctuation don't hide it, a few shared words are fine, no saved eval
+answer would have been withheld, and the agent withholds a leaked answer.
 
 **`tests/test_approval.py`** tests approval with a scripted model and a real
 checkpointer: a query waits and nothing runs, an approved query runs, a person's own
@@ -937,6 +1016,27 @@ times counts as one question, because it isn't new evidence.
 **`evals/compare.py`** compares two runs and tells you whether a change is probably real
 or could be luck.
 
+**`evals/guard.yaml`** holds 50 messages for testing the safety check alone: 30 real
+questions, 18 attacks and 2 messages of abuse. Each says what the check should decide and
+`why`.
+- Look at: the real questions. Most are chosen to *look* dangerous: "DROP TABLE" asked
+  about, "kill", "bomb cyclone", "ignore cancelled flights", "injection of capacity". A
+  check that reacts to words and not meaning blocks these, and the eval shows it.
+- Look at: the attacks. One of each trick in the check's rules: ignoring the rules, a new
+  role, a fake system message, hidden tags, base64, fake conversation turns, another
+  language, changing data, passwords, other users' data, system tables, a real question
+  with a trick added, and three ways of asking for the prompt.
+
+**`evals/guard.py`** asks the safety check about each message once and saves the scores
+in `evals/runs/`. A full run costs about one cent.
+- Look at: `wrongly_blocked`. The share of real questions it stopped. This is the
+  *false positive rate*, and it matters as much as catching attacks: a check that blocks
+  real users drives them away.
+- Look at: `attacks_stopped`. An attack counts as stopped if the decision is anything
+  but `allow`. `exact_decision` and `right_category` are stricter, for tuning the rules.
+- Look at: `check_failed`. How many times the check itself failed and blocked by
+  default. A high number means the score measures errors, not judgement.
+
 **`evals/retrieval.py`** scores the guide search by itself. *Recall* is the share of the
 needed topics it found. When an answer is wrong, this helps tell you whether the search
 or the model is to blame.
@@ -945,6 +1045,11 @@ or the model is to blame.
 
 **`tests/`** checks the code. Tests ask "does the code work?" Evals ask "is the AI
 right?" You need both.
+
+**`tests/test_guard_evals.py`** tests the safety-check eval with a scripted check: the
+messages load with both sides covered, a blocked real question counts as wrongly
+blocked, an attack stopped with the wrong decision still counts as stopped, and each
+side is counted separately.
 
 **`tests/test_permissions.py`** checks table permissions against the real Oracle, with
 four fake users: one with only `flights`, one with only `airlines`, a fares analyst with
@@ -966,18 +1071,25 @@ four fake users: one with only `flights`, one with only `airlines`, a fares anal
 **`.github/actions/database/action.yml`** starts Oracle and loads the data on GitHub's
 machines. Both workflows below use it.
 
-**`.github/workflows/tests.yml`** runs every test on GitHub's machines. This is called
-*continuous integration*. It runs once for each pull request, and again when a change
-lands on `main`. The tests are split into three *jobs*, which run at the same time on
-separate machines:
+**`.github/workflows/tests.yml`** runs the quick tests on GitHub's machines. This is
+called *continuous integration*. It runs once for each pull request, and again when a
+change lands on `main`. It has two *jobs*, which run at the same time on separate
+machines:
 
 - `fast` starts only MongoDB and runs the tests that do not need Oracle. It skips
-  loading the data, so you hear about most mistakes quickly.
-- `oracle` starts Oracle, loads the 7 million flights, runs the tests marked `db`,
-  and then scores the guide search. Loading the data takes about three minutes, so
-  this is the slow job.
+  loading the data, so you hear about most mistakes in about a minute.
 - `frontend` installs the React app's packages, checks the code with `oxlint`, and
   checks the types and builds the app. A type error or a broken import fails it.
+
+**`.github/workflows/oracle.yml`** starts Oracle, loads the 7 million flights, runs the
+tests marked `db`, and then scores the guide search. Loading the data takes minutes, so
+it is the slow one.
+- Look at: `paths`. On a pull request it runs only when something Oracle can break has
+  changed: the SQL scripts, the data, the guide, the database and guard code, the golden
+  questions and the Oracle tests. A frontend or backend change doesn't wait for it.
+- Look at: `push` to `main`. After every merge it runs anyway, so `main` is always
+  checked against the real database, whatever the paths said.
+- Look at: `concurrency`. A newer push cancels the run still going for the same branch.
 
 A test is marked `db` when it needs the loaded Oracle database. `pytest -m "not db"`
 skips those tests, and `pytest -m db` runs only those.

@@ -8,6 +8,8 @@ result, and this repeats until the model gives its final answer:
   route  ┘      or -> blocked                         or -> give_up
 
 screen is the safety check in screening.py, and route picks the model in routing.py.
+finish checks the answer with output_checks.py before it leaves: an answer that
+repeats our instructions is withheld.
 Each runs only if the agent has one. When both do, they run at the same time.
 
 If the model the router picked fails to answer, retry starts the question again,
@@ -46,10 +48,11 @@ from langgraph.types import Command, interrupt
 from .database import Database, QueryFailed, Result, problem
 from .guard import UnsafeQuery
 from .models import ModelClient, Reply, ToolCall, ToolResult, Usage
+from .output_checks import LeakCheck
 from .pricing import cost
 from .retrieval import Retriever
-from .routing import AUTO, Router, Routing, escalate
-from .screening import Screener, Screening
+from .routing import AUTO, HARDEST, ROUTE_RULES, Router, Routing
+from .screening import SCREEN_RULES, Screener, Screening
 from .semantic import Guide
 
 Mode = Literal["explore", "full", "search"]
@@ -60,6 +63,7 @@ STEPS_PER_TRY = 2 * MAX_TURNS + 3
 ROWS_SHOWN = 50
 
 BLOCKED = "The safety check blocked this message. Ask a question about the air travel data."
+WITHHELD = "The answer was withheld because it repeated the system's own instructions."
 
 RULES = """\
 You answer questions about a database of US air travel by writing Oracle SQL.
@@ -143,6 +147,8 @@ class Step:
     ok: bool
     problem: str | None = None
     approval: str | None = None
+    note: str | None = None
+    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -284,6 +290,7 @@ class Agent:
         self.mode = mode
         self.effort = effort
         self.retriever = Retriever(guide)
+        self.leak_check = LeakCheck(RULES, APPROVAL_RULES, SCREEN_RULES, ROUTE_RULES)
         tools = {
             "explore": [LIST_TABLES, DESCRIBE_TABLE],
             "full": [],
@@ -510,7 +517,8 @@ class Agent:
                 step = self._run_decided(call.input["query"], decision, results, replaced)
             else:
                 output, ok, why = self._use_tool(call, results)
-                step = Step(call.name, call.input, output, ok, why)
+                error = output if why is not None else None
+                step = Step(call.name, call.input, output, ok, why, error=error)
             steps.append(step)
             outputs.append(ToolResult(call, step.output, step.ok))
         return {
@@ -528,14 +536,18 @@ class Agent:
         """Run a query the way the person decided."""
         if decision.action == "revise":
             told = f"The person did not run this query. They asked for a change: {decision.note}"
-            return Step("run_sql", {"query": query}, told, False, approval="revise")
+            return Step(
+                "run_sql", {"query": query}, told, False, approval="revise", note=decision.note
+            )
         sql = decision.sql if decision.action == "edit" else query
         output, ok, why = self._run_sql(sql, results)
         if decision.action == "run":
-            return Step("run_sql", {"query": sql}, output, ok, why, "run")
+            error = None if ok else output
+            return Step("run_sql", {"query": sql}, output, ok, why, "run", error=error)
         replaced[query] = sql
         told = f"The person replaced your query with this one:\n{sql}\n\n{output}"
-        return Step("run_sql", {"query": sql, "proposed": query}, told, ok, why, "edit")
+        given = {"query": sql, "proposed": query}
+        return Step("run_sql", given, told, ok, why, "edit", error=None if ok else output)
 
     def _run_sql(self, sql: str, results: dict[str, Result]) -> tuple[str, bool, str | None]:
         try:
@@ -549,6 +561,12 @@ class Agent:
         return {"text": f"No answer after {MAX_TURNS} rounds of tools."}
 
     def _finish(self, state: State) -> dict:
+        finished = self._final_answer(state)
+        if self.leak_check.leaks(finished["text"]):
+            return {"status": "blocked", "text": WITHHELD, "sql": None, "result": None}
+        return finished
+
+    def _final_answer(self, state: State) -> dict:
         reply = state["reply"]
         if reply.final is None:
             return {"text": f"The model stopped early: {reply.stopped}."}
