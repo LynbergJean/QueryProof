@@ -196,10 +196,17 @@ for each job, so a password or its hash can't end up in an API response by mista
 in the `audit_logs` collection. Each entry says what happened, who did it, from which IP
 address, and when.
 - Look at: `AuditAction`. It lists every action that can be logged: `register`, `login`,
-  `login_failed`, `tables_changed`, `query`, `rate_limited` and `input_rejected`. Add a name here for each
-  new action.
+  `login_failed`, `tables_changed`, `query`, `rate_limited`, `input_rejected` and
+  `map_feedback`. Add a name here for each new action.
 - Look at: `user_id`. It can be empty, for a failed sign-in with an email that has no
   account. `detail` then keeps the email that was tried. It never keeps a password.
+
+**`backend/app/models/schema_map.py`** describes the map the API sends, and a piece of
+feedback on it.
+- Look at: `MapLink`. The saved map calls a link's ends `from` and `to`, but `from` is a
+  Python keyword, so the API names them `from_table` and `to_table`.
+- Look at: `MapFeedbackCreate`. What a user sends: the table, maybe a column, and what
+  they think is wrong.
 
 **`backend/app/models/queries.py`** describes a question and its answer.
 - `QueryRequest` is what a user sends: one question, up to 500 characters.
@@ -267,6 +274,9 @@ collection, like a `UserRepository` in Spring.
   `(user_id, at)` index from `prepare()`, so MongoDB doesn't scan every record. `limit`
   keeps the answer small.
 - An id that isn't a real `ObjectId` gives an empty list instead of crashing.
+
+**`backend/app/repositories/map_feedback.py`** saves feedback on the map in the
+`map_feedback` collection, and lists the open items, newest first.
 
 **`backend/app/repositories/permissions.py`** is the only code that reads or writes the
 `permissions` collection: one document for each user, holding their tables.
@@ -364,6 +374,16 @@ filter, but for that one route.
 - Look at: `get_agent_maker`. Routes get the `AgentMaker` with `Depends`, so a test can
   swap in a scripted model and a fake database.
 
+**`backend/app/routers/schema_map.py`** holds the database map.
+- Look at: `FULL_MAP`. The saved map is read once, when the app starts. It never changes
+  while the app runs, and users can't change it.
+- Look at: `map_for`. An admin gets all 21 tables. Anyone else gets only their own, and
+  links only where both ends are theirs. A new user gets an empty map.
+- Look at: `POST /schema/feedback`. A user can say a part of the map looks wrong. It must
+  be a table, and column, on their own map, or they get `404`, so feedback can't be used
+  to find out which tables exist. It's saved for an admin to review and logged as
+  `map_feedback`. The map itself never changes because of it.
+
 **`backend/app/routers/queries.py`** holds `POST /queries`: a signed-in user asks a
 question and gets an answer.
 - Look at: `tables_for`. A user with no tables gets `403` before the AI is called, so
@@ -396,6 +416,7 @@ question and gets an answer.
 - Look at: `TABLES_CHANGED`. Each change is saved with the admin's id, whose tables they
   were, and the new list, so later you can see who gave whom access.
 - No admin endpoint makes someone an admin. For now that's done in the database.
+- Look at: `GET /admin/map-feedback`. The open feedback on the map, newest first.
 
 **`tests/backend/`** checks the backend against the MongoDB from `docker compose`.
 `pyproject.toml` adds `backend` to `pythonpath`, so tests can import `app`, and adds the
@@ -454,9 +475,14 @@ accepted, including ones on two lines or in Spanish.
 names are cleaned, setting again replaces the list, unknown or blank names are refused,
 an unknown user is `404`, a regular user gets `403`, and no token gets `401`.
 
+**`tests/backend/test_schema_map.py`** checks the map's API. A user sees only their
+tables and the links between them, a new user sees an empty map, an admin sees all 21
+tables and 26 links, and the map needs a sign-in. Feedback is saved and shown to admins,
+must name a table and column on the user's own map, and only admins can read it.
+
 **`backend/app/main.py`** builds the app. `lifespan` opens the MongoDB client and makes
 the indexes when the app starts, and closes the client when it stops. `include_router`
-adds the `/auth` endpoints. Start it from `backend/` with
+adds the endpoints: `/auth`, `/admin`, `/queries` and `/schema`. Start it from `backend/` with
 `uv run uvicorn app.main:app --reload`.
 - Look at: `create_agent_maker()` in `lifespan`. The app opens the Oracle connection pool
   when it starts and closes it when it stops. So the app needs Oracle running and a model
