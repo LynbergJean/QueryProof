@@ -8,8 +8,9 @@ from app.db.mongo_db import get_db
 from app.dependencies import AdminUser, get_admin
 from app.models.audit import AuditAction, AuditEvent
 from app.models.permissions import Permission, TableAccess
+from app.models.schema_map import MapFeedback
 from app.models.users import UserInDB
-from app.repositories import audit, permissions, users
+from app.repositories import audit, map_feedback, permissions, users
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_admin)])
 
@@ -56,3 +57,8 @@ async def set_tables(
         ),
     )
     return permission
+
+
+@router.get("/map-feedback", response_model=list[MapFeedback])
+async def get_map_feedback(db: Annotated[AsyncDatabase, Depends(get_db)]):
+    return await map_feedback.open_items(db)
