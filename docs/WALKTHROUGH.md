@@ -160,6 +160,8 @@ missing. Oracle is not in this file:
 - Look at: `PAUSE_MINUTES`, `BAN_AFTER_BLOCKS` and `BAN_WINDOW_HOURS`. The rules for
   pauses and bans: a `timeout` from the safety check pauses the account for 15 minutes,
   and 3 blocked messages within 24 hours ban it.
+- Look at: `SESSION_TOKEN_LIMIT`. How many tokens a chat may use before the next
+  question carries on in a new chat: 200,000 in `.env.example`.
 - Look at: `SAVED_QUESTION_HOURS`. How long a question waiting for approval is kept: 24
   hours in `.env.example`. After that MongoDB deletes it, and the person asks again.
 - Look at: `ROOT`. `parents[3]` climbs from `core` to `app` to `backend` to the project
@@ -228,6 +230,10 @@ address, and when.
 - Look at: `use`. An admin's review: keep it as an `eval`, an `example` for the guide, or
   `ignore` it. Nothing becomes an eval without a person deciding, because an unchecked
   case can teach the AI the wrong answer.
+
+**`backend/app/models/sessions.py`** describes a chat: its title, its `turns` (each
+question, answer, SQL, status and model), the `tokens` it has used, and `carried_from`
+and `carried_to`, which link a chat to the one it carried on from or into.
 
 **`backend/app/models/restrictions.py`** describes a pause or a ban on an account.
 - Look at: `kind`. A `pause` has an `until` time and ends by itself. A `ban` has none and
@@ -342,6 +348,11 @@ collection, like a `UserRepository` in Spring.
 
 **`backend/app/repositories/query_issues.py`** saves those queries in `query_issues` and
 gives the open ones to an admin, newest first.
+
+**`backend/app/repositories/sessions.py`** saves chats in `sessions`. Every lookup
+includes the user's id, so a chat is only ever found by its owner.
+- Look at: `add_turn`. It adds the turn and its tokens and moves `updated_at` in one
+  update, so the chat list stays in order.
 
 **`backend/app/repositories/restrictions.py`** reads and writes the `restrictions`
 collection.
@@ -469,6 +480,10 @@ filter, but for that one route.
   `serializer`, and `ttl` makes MongoDB delete old states after `SAVED_QUESTION_HOURS`.
   It needs PyMongo's ordinary (not async) client, because the agent runs in a thread.
 
+**`backend/app/routers/sessions.py`** holds `/sessions`: list a user's chats, newest
+first, open one, rename it (with the input checks) and delete it. Another user's chat is
+`404`.
+
 **`backend/app/routers/schema_map.py`** holds the database map.
 - Look at: `FULL_MAP`. The saved map is read once, when the app starts. It never changes
   while the app runs, and users can't change it.
@@ -504,6 +519,14 @@ question and gets an answer.
 - Look at: `reply`. Both routes log the answer with its `thread_id`, mark the question
   as waiting or done, apply the moderation rules (a blocked note counts like a blocked
   question) and build the answer.
+- Look at: `session_id` in `QueryRequest`. Without one, the question starts a new chat,
+  named once it's answered (a blocked question is never sent to the namer). With one,
+  `session_for` checks it is this user's chat, and `turns_of` gives its real replies as
+  context. A question that waits for approval remembers its chat in `query_threads`, so
+  the turn lands in the right chat when it's finally answered.
+- Look at: `SESSION_TOKEN_LIMIT`. When a chat has used this many tokens, the next
+  question starts a new chat that carries a summary of the old one (`carried_over` in
+  the answer). The context stays small, so each question stays cheap.
 - Look at: `issues_in` and `log_issues`. Every failed, edited or revised query is saved
   for review. A question that waits is answered over several requests and its steps
   pile up, so `steps_logged` in `query_threads` remembers how many were saved already,
@@ -610,6 +633,12 @@ decision only works if the question really was saved in MongoDB.
 logged, a good answer logs nothing, an edit and a revise are logged once each across
 several requests, a person's failed query shows the database's own error, and an admin
 reviews each one.
+
+**`tests/backend/test_sessions_api.py`** checks chats through the API with a fake
+helper: a first question starts a named chat, a later one gets the chat as context, a
+full chat carries on in a new one with a summary, an approved question lands in its
+chat, another user's chat is `404`, a chat can be renamed and deleted, and a blocked
+question is never sent to the namer.
 
 **`tests/backend/test_input_checks.py`** tests the input checks by themselves, with no web
 server or database. Each trick (invisible characters, direction changes, control
@@ -769,6 +798,19 @@ a tool, gets the result, and decides what to do next.
   so far. The time is for this call only, so time spent waiting for the person never
   counts.
 
+**`queryproof/sessions.py`** makes a chat out of single questions.
+- Look at: `context`. The last `TURNS_IN_CONTEXT` (6) questions and answers of the same
+  chat, with their SQL, written for the model. That's how "and in August?" works.
+- Look at: `_with_context` in `agent.py`. The context goes in the user's message,
+  before the new question, and never into the system prompt. Earlier questions are
+  user text, so they get no more trust than the new one.
+- Look at: `Helper`. The cheapest model names each chat ("July delays by airline") and
+  summarizes a full chat. Both have a fallback (the start of the question, or the last
+  few questions), so a failed name or summary never blocks an answer.
+- Your choice: only the last six turns are sent, plus a summary when a chat carries on.
+  Sending a whole long chat with each question would cost more every time and bury
+  the new question.
+
 **`queryproof/models.py`** lets the agent use Gemini through *LangChain*, a
 library that gives every company's model the same messages: `SystemMessage`,
 `HumanMessage`, `AIMessage` (the model's reply) and `ToolMessage` (a tool's result).
@@ -820,6 +862,9 @@ This is called the *adapter pattern*.
   the eval run instead of quietly blocking every question.
 - Your choice: the model only decides about one message. Timeouts and bans need a
   history, so rules over the logged decisions will make them, never the model alone.
+
+**`tests/test_sessions.py`** tests chat context, names and summaries with a scripted
+model, and that the agent puts the context before the question, not in its rules.
 
 **`tests/test_approval.py`** tests approval with a scripted model and a real
 checkpointer: a query waits and nothing runs, an approved query runs, a person's own
