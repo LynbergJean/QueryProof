@@ -53,6 +53,7 @@ def summarize(rows: list[dict]) -> dict:
         "median_seconds": round(median(r["seconds"] for r in rows), 1),
         "slowest_seconds": max(r["seconds"] for r in rows),
         "models_used": dict(Counter(r.get("model") for r in rows if r.get("model"))),
+        "retried": sum(bool(r.get("retry")) for r in rows),
     }
 
 

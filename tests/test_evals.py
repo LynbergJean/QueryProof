@@ -61,6 +61,12 @@ def test_the_summary_counts_which_models_answered():
     assert summarize(rows)["models_used"] == {"m": 2}
 
 
+def test_the_summary_counts_retries():
+    rows = [grade(QUESTION, answer(), [RIGHT]), grade(QUESTION, answer(), [RIGHT]) | {"id": "r"}]
+    rows[0]["retry"] = {"model": "gemini-helium", "reason": "No answer."}
+    assert summarize(rows)["retried"] == 1
+
+
 def test_rate_matches_published_wilson_values():
     assert rate(45, 50) == {"percent": 90.0, "low": 78.6, "high": 95.7, "count": "45/50"}
     assert rate(0, 0)["percent"] is None
