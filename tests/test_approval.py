@@ -85,6 +85,7 @@ def test_asking_for_a_change_sends_the_note_and_waits_again():
     again = agent.resume(waiting.thread_id, [Decision("revise", note="Only cancelled ones.")])
     assert again.status == "needs_approval" and again.pending == [MINE]
     assert database.ran == [] and again.steps[0].approval == "revise"
+    assert again.steps[0].note == "Only cancelled ones."
     told = model.results[0][0]
     assert not told.ok and told.output.endswith("Only cancelled ones.")
     answer = agent.resume(waiting.thread_id, [Decision("run")])

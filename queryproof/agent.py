@@ -143,6 +143,7 @@ class Step:
     ok: bool
     problem: str | None = None
     approval: str | None = None
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -529,7 +530,9 @@ class Agent:
         """Run a query the way the person decided."""
         if decision.action == "revise":
             told = f"The person did not run this query. They asked for a change: {decision.note}"
-            return Step("run_sql", {"query": query}, told, False, approval="revise")
+            return Step(
+                "run_sql", {"query": query}, told, False, approval="revise", note=decision.note
+            )
         sql = decision.sql if decision.action == "edit" else query
         output, ok, why = self._run_sql(sql, results)
         if decision.action == "run":
