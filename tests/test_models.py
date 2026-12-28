@@ -15,7 +15,15 @@ from google import genai
 from google.genai import types
 
 from queryproof.agent import ANSWER_SCHEMA, RUN_SQL
-from queryproof.models import LimitReached, ModelClient, Pacer, ToolCall, ToolResult, Usage
+from queryproof.models import (
+    REQUEST_TIMEOUT_SECONDS,
+    LimitReached,
+    ModelClient,
+    Pacer,
+    ToolCall,
+    ToolResult,
+    Usage,
+)
 
 FINAL = {"status": "answered", "answer": "42.", "sql": "select 1"}
 
@@ -158,6 +166,15 @@ def test_missing_key_is_explained(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     with pytest.raises(SystemExit, match="GEMINI_API_KEY"):
         ModelClient("gemini-helium")
+
+
+def test_requests_give_up_instead_of_hanging(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    gemini = ModelClient("gemini-helium")._client
+    claude = ModelClient("claude-opus-5-5")._client
+    assert gemini._api_client._http_options.timeout == REQUEST_TIMEOUT_SECONDS * 1000
+    assert claude.timeout == REQUEST_TIMEOUT_SECONDS
 
 
 def test_pacer_spaces_requests():

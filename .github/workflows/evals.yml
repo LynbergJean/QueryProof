@@ -23,7 +23,7 @@ on:
         default: "1"
       requests_per_minute:
         description: Slow down to this many requests a minute
-        default: "5"
+        default: "20"
       max_cost:
         description: Spending limit for each combination, in US dollars at paid prices
         default: "3"
@@ -35,7 +35,7 @@ jobs:
   evals:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -43,6 +43,7 @@ jobs:
         mode: ${{ fromJSON(inputs.modes || '["search"]') }}
         model: ${{ fromJSON(inputs.models || '["gemini-helium"]') }}
     env:
+      PYTHONUNBUFFERED: "1"
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       MODE: ${{ matrix.mode }}
@@ -50,7 +51,7 @@ jobs:
       SPLIT: ${{ inputs.split || 'dev' }}
       SCOPE: ${{ inputs.scope || 'all' }}
       REPEAT: ${{ inputs.repeat || '1' }}
-      RATE: ${{ inputs.requests_per_minute || '5' }}
+      RATE: ${{ inputs.requests_per_minute || '20' }}
       MAX_COST: ${{ inputs.max_cost || '2' }}
     steps:
       - name: Check that the API key is set
@@ -69,12 +70,13 @@ jobs:
           key: progress-${{ matrix.model }}-${{ matrix.mode }}-${{ inputs.scope || 'all' }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: progress-${{ matrix.model }}-${{ matrix.mode }}-${{ inputs.scope || 'all' }}-
       - name: Ask and grade the questions
+        timeout-minutes: 100
         run: >-
           uv run python -m evals.run --mode "$MODE" --model "$MODEL"
           --scope "$SCOPE" --split "$SPLIT" --repeat "$REPEAT" --requests-per-minute "$RATE"
           --max-cost "$MAX_COST"
       - name: Keep the answers if the run did not finish
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/cache/save@v6
         with:
           path: evals/runs/.progress
@@ -95,3 +97,4 @@ jobs:
           name: run-${{ matrix.model }}-${{ matrix.mode }}
           path: evals/runs/
           if-no-files-found: ignore
+          include-hidden-files: true
