@@ -2,6 +2,7 @@ name: Evals
 
 on:
   pull_request:
+    types: [labeled]
     paths: ["queryproof/**", "!queryproof/api/**", "semantic/**", "evals/**", "!evals/runs/**", "db/**"]
   workflow_dispatch:
     inputs:
@@ -31,9 +32,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: evals-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
 jobs:
   evals:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.label.name == 'run-evals' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
