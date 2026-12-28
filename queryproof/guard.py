@@ -48,6 +48,10 @@ class UnsafeQuery(ValueError):
     """The query was refused. The message says why, so the model can fix it."""
 
 
+class NotAllowed(UnsafeQuery):
+    """The query does more than one plain read, which is never allowed."""
+
+
 @dataclass(frozen=True)
 class CheckedQuery:
     sql: str
@@ -63,10 +67,10 @@ def check(sql: str, tables: Collection[str]) -> CheckedQuery:
     except sqlglot.errors.SqlglotError as error:
         raise UnsafeQuery(f"This is not valid Oracle SQL: {str(error).splitlines()[0]}") from error
     if len(statements) != 1 or statements[0] is None:
-        raise UnsafeQuery("Send exactly one statement.")
+        raise NotAllowed("Send exactly one statement.")
     tree = statements[0]
     if not isinstance(tree, exp.Query):
-        raise UnsafeQuery("Only SELECT queries are allowed.")
+        raise NotAllowed("Only SELECT queries are allowed.")
 
     aliases = allowed_tables | {
         node.alias.upper()
@@ -75,9 +79,9 @@ def check(sql: str, tables: Collection[str]) -> CheckedQuery:
     }
     for node in tree.walk():
         if isinstance(node, FORBIDDEN):
-            raise UnsafeQuery("Only reading is allowed. Remove anything that writes or locks.")
+            raise NotAllowed("Only reading is allowed. Remove anything that writes or locks.")
         if isinstance(node, exp.Dot):
-            raise UnsafeQuery("Calling database packages is not allowed.")
+            raise NotAllowed("Calling database packages is not allowed.")
         if isinstance(node, exp.Column):
             if node.table and (node.table.upper() not in aliases or node.args.get("db")):
                 raise UnsafeQuery(f"{node.sql()} does not belong to a table in the query.")
@@ -86,7 +90,7 @@ def check(sql: str, tables: Collection[str]) -> CheckedQuery:
         else:
             allowed = not isinstance(node, exp.Func) or isinstance(node, FUNCTIONS)
         if not allowed:
-            raise UnsafeQuery(f"This function is not allowed: {node.sql('oracle')[:60]}")
+            raise NotAllowed(f"This function is not allowed: {node.sql('oracle')[:60]}")
 
     used = _real_tables(tree, allowed_tables)
     if not used:
@@ -113,7 +117,7 @@ def _real_tables(tree: exp.Query, allowed: set[str]) -> set[str]:
                 continue
             name = table.name.upper()
             if table.args.get("db") or table.args.get("catalog"):
-                raise UnsafeQuery("Use plain table names, without a schema or database link.")
+                raise NotAllowed("Use plain table names, without a schema or database link.")
             if name in defined or name == "DUAL":
                 continue
             if name not in allowed:

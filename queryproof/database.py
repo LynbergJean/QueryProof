@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import oracledb
 
 from .config import ORACLE_DSN, OWNER, READER, secret
-from .guard import CheckedQuery, UnsafeQuery, check
+from .guard import CheckedQuery, NotAllowed, UnsafeQuery, check
 
 MAX_ROWS = 200
 TIMEOUT_SECONDS = 30
@@ -20,6 +20,20 @@ class AccessDenied(UnsafeQuery):
 
 class QueryFailed(RuntimeError):
     """Oracle refused or stopped the query. The message is safe to show the model."""
+
+
+def problem(error: Exception) -> str:
+    """Why a query did not run, in one word a person can act on.
+
+    permission   it reads a table this account was not given
+    not_allowed  it does more than one plain read
+    bad_query    it is not valid, names something that doesn't exist, or Oracle refused it
+    """
+    if isinstance(error, AccessDenied):
+        return "permission"
+    if isinstance(error, NotAllowed):
+        return "not_allowed"
+    return "bad_query"
 
 
 @dataclass(frozen=True)

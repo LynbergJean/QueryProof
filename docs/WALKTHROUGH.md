@@ -97,6 +97,10 @@ saved in `data/seed/`. You don't need to run it either.
 - Interview answer: "Never trust model output. Check it like user input, and make
   sure the database would refuse it anyway." Having two locks is called *defense in
   depth*.
+- Look at: `NotAllowed`. A query that does more than one plain read (writes, locks,
+  several statements, database packages) raises this kind of `UnsafeQuery`. A query
+  that is only broken (bad syntax, a table that doesn't exist) raises a plain
+  `UnsafeQuery`. Telling them apart lets the app say which one a person ran into.
 
 **`queryproof/database.py`** runs a checked query with a 30-second limit and a
 200-row limit. One bad query can't freeze the system or flood the AI with rows.
@@ -113,6 +117,10 @@ saved in `data/seed/`. You don't need to run it either.
   keeps only tables this database already has, so a list can take tables away but never
   add one. An empty list reads nothing. Don't call `close` on a copy: it would close the
   shared connections.
+- Look at: `problem`. It names why a query didn't run, so the app can tell a person:
+  `permission` (`AccessDenied`: a table they weren't given), `not_allowed`
+  (`NotAllowed`: it does more than read) or `bad_query` (anything else: the SQL is
+  wrong, or Oracle refused it).
 - Look at: `hidden` and `check_query`. A copy remembers the tables it took away. When a
   query is refused, it checks the query again as if those tables were back. If it passes
   then, the only problem is permission, so the refusal is `AccessDenied`: "Access denied:
@@ -668,6 +676,30 @@ a tool, gets the result, and decides what to do next.
 - Look at: `system` in `ask`. The guide's notes go in the system prompt, and the user's
   question is sent alone as the user message. Text from the user is never pasted into
   the same message as our own instructions or notes, so it can't pass itself off as them.
+- Look at: `approve`. With `auto_run=False`, every query the AI wants to run stops here
+  first. `interrupt` pauses the graph: LangGraph saves the state with the checkpointer
+  and `ask` returns with status `needs_approval` and the SQL in `pending`. Nothing has
+  run yet. `resume` carries on from the saved state, with one `Decision` for each query:
+  - `run`: run it as it is.
+  - `edit`: run the person's own SQL instead. The AI is told it was replaced and sees
+    the result, or the error and its `problem`. If the AI's final answer names its own
+    query, `replaced` swaps in the person's.
+  - `revise`: don't run it. The AI gets the person's note and writes a new query, which
+    waits for approval again.
+- Look at: `checks`. A note in `revise` is text from the person that reaches the AI, so
+  it goes through the safety check like a question. A blocked note ends the question as
+  `blocked`. Each check is paid for.
+- Look at: `"never approved"` in `_finish`. With approval on, the final answer only
+  counts if its query is one the person let run. The AI can't slip in a new query at
+  the end.
+- Look at: `APPROVAL_RULES`. Added to the system prompt only when approval is on, so the
+  AI knows a person may change its queries.
+- Your choice: approval is per question, not per agent, so one agent serves people who
+  approve and people who chose "auto". The default is `auto_run=True`, so the evals and
+  the CLI run as before.
+- Look at: `cost_usd` and `seconds` after `resume`. The cost is for the whole question
+  so far. The time is for this call only, so time spent waiting for the person never
+  counts.
 
 **`queryproof/models.py`** lets the agent use Gemini through *LangChain*, a
 library that gives every company's model the same messages: `SystemMessage`,
@@ -720,6 +752,12 @@ This is called the *adapter pattern*.
   the eval run instead of quietly blocking every question.
 - Your choice: the model only decides about one message. Timeouts and bans need a
   history, so rules over the logged decisions will make them, never the model alone.
+
+**`tests/test_approval.py`** tests approval with a scripted model and a real
+checkpointer: a query waits and nothing runs, an approved query runs, a person's own
+query becomes the answer, a failed one says why, an unapproved final query never runs,
+a request for a change waits again with the new query, a blocked note ends the question,
+and incomplete decisions are refused.
 
 **`tests/test_screening.py`** tests the check with a scripted model: a clear decision is
 kept, the message is sent alone with the rules as the system prompt, a broken reply is
