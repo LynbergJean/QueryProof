@@ -4,7 +4,7 @@ It is a LangGraph graph. The model asks for a tool, we run it and send back the
 result, and this repeats until the model gives its final answer:
 
   call_model -> run_tools -> call_model -> ... -> finish
-                                      \-> give_up, after MAX_TURNS rounds of tools
+                         or -> give_up, after MAX_TURNS rounds of tools
 
 Every step is kept in the state, so a wrong answer can be traced to its cause.
 
