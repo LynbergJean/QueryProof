@@ -51,7 +51,7 @@ from .models import ModelClient, Reply, ToolCall, ToolResult, Usage
 from .output_checks import LeakCheck
 from .pricing import cost
 from .retrieval import Retriever
-from .routing import AUTO, HARDEST, ROUTE_RULES, Router, Routing
+from .routing import AUTO, ROUTE_RULES, Router, Routing, escalate
 from .screening import SCREEN_RULES, Screener, Screening
 from .semantic import Guide
 
