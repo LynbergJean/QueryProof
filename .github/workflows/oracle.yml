@@ -1,0 +1,52 @@
+name: Oracle tests
+
+on:
+  pull_request:
+    paths:
+      - "db/**"
+      - "data/**"
+      - "semantic/**"
+      - "scripts/**"
+      - "queryproof/config.py"
+      - "queryproof/database.py"
+      - "queryproof/guard.py"
+      - "queryproof/retrieval.py"
+      - "queryproof/schema_map.py"
+      - "queryproof/semantic.py"
+      - "evals/golden.py"
+      - "evals/golden.yaml"
+      - "evals/grade.py"
+      - "evals/retrieval.py"
+      - "tests/test_database.py"
+      - "tests/test_grade.py"
+      - "tests/test_permissions.py"
+      - "tests/test_schema_map.py"
+      - "tests/test_semantic.py"
+      - ".github/actions/database/**"
+      - ".github/workflows/oracle.yml"
+      - "docker-compose.yml"
+      - "pyproject.toml"
+      - "uv.lock"
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oracle-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  oracle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/database
+      - name: Run the tests that need Oracle, including the golden queries
+        run: uv run pytest -q -m db
+      - name: Score the guide search
+        run: |
+          uv run python -m evals.retrieval --scope core --min-recall 90
+          uv run python -m evals.retrieval --scope all --min-recall 90
