@@ -668,6 +668,13 @@ carries on.
   there.
 - Look at: `include-hidden-files`. The answers so far are in `evals/runs/.progress/`, and
   a folder whose name starts with a dot is hidden, so the upload skipped it before.
+- Look at: `types: [labeled]`. The evals cost about $0.72 a run, and they used to run on
+  every push to a PR. Now they run only when the `run-evals` label is added to a PR
+  that changes the agent, guide, evals or tables, so you pay once, when it's ready. To
+  run them again, remove the label and add it again.
+- Look at: `concurrency`. If a new run starts on the same PR, the old one is cancelled,
+  so you never pay for two runs of the same change. The label's name is in the group, so
+  adding some other label doesn't cancel anything.
 - Look at: `!evals/runs/**`. Saving a run only adds a result file, so it doesn't start a new
   paid run.
 - Look at: `RATE`. 20 requests a minute suits a paid Gemini account. A free one may need 5,
