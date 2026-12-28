@@ -38,6 +38,14 @@ async function call<T>(path: string, init: RequestInit = {}, token?: string): Pr
   return body as T
 }
 
+export function register(fullName: string, email: string, password: string) {
+  return call<User>('/auth/register', {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ full_name: fullName, email, password }),
+  })
+}
+
 export async function signIn(email: string, password: string): Promise<string> {
   const form = new URLSearchParams({ username: email, password })
   const token = await call<{ access_token: string }>('/auth/login', { method: 'POST', body: form })
