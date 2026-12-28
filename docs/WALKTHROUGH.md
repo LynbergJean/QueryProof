@@ -43,6 +43,10 @@ government: passengers, ticket prices, fuel, profits, staff, fleets and lost bag
 what was changed and what is missing. Use it when someone asks "where did that number come
 from?"
 
+**`docs/EVAL_HISTORY.md`** lists every saved eval run next to the change it tested, and
+says what that change did to the scores. Use it when someone asks "how do you know that
+change didn't break anything?" Add a row each time a run is saved.
+
 **`db/indexes.sql`** adds *indexes*. They work like the index of a book: Oracle can
 jump to the matching rows and skip the rest. They are built after the load because
 that is faster.
