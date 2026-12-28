@@ -438,14 +438,25 @@ a tool, gets the result, and decides what to do next.
   are still called through `models.py`, not LangChain, so any change in the score comes
   from the graph alone.
 
-**`queryproof/models.py`** lets the agent use Gemini or Claude. Each company's API names
-things differently, so one small class per company translates them into the same `Reply`.
+**`queryproof/models.py`** lets the agent use Gemini or Claude through *LangChain*, a
+library that gives every company's model the same messages: `SystemMessage`,
+`HumanMessage`, `AIMessage` (the model's reply) and `ToolMessage` (a tool's result).
+`LangChainConversation` turns LangChain's reply into the plain `Reply` the agent reads.
 This is called the *adapter pattern*.
 - Look at: `Reply`. It is everything the agent knows about a model, so `agent.py` never
   mentions a company.
 - Look at: how each reply is sent back whole. Models return their *reasoning* in a sealed
   form, and it only works if it goes back unchanged.
 - Look at: `store=False`. It asks Google not to keep the conversation on its servers.
+- Look at: `chat_model`. It sets each model up the same way the old hand-written code
+  did. `use_interactions_api=True` keeps Gemini on the same API. `"temperature": None`
+  matters: LangChain sends 0.7 by default, the old code sent nothing, and Google advises
+  against lowering it on newer Gemini models. The tests in `tests/test_models.py` check
+  the exact requests sent, so a LangChain update can't change them quietly.
+- Look at: `ModelRateLimitError`. LangChain raises it for both companies when the account
+  is out of requests, and it becomes `LimitReached` so an eval run can stop and carry on later.
+- Look at: `to_usage`. LangChain counts all input tokens together, so the cached ones
+  are taken out to price them correctly.
 - Look at: `Pacer`. Free accounts allow only so many requests a minute, called a *rate
   limit*, so it spaces them out.
 - Look at: `REQUEST_TIMEOUT_SECONDS`. Neither company's client gives up on its own if a
