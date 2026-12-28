@@ -1,7 +1,7 @@
 """Turn graded answers into scores that are honest about their uncertainty."""
 
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from statistics import mean, median
 
 
@@ -52,6 +52,7 @@ def summarize(rows: list[dict]) -> dict:
         "average_queries": round(mean(r["queries"] for r in rows), 2),
         "median_seconds": round(median(r["seconds"] for r in rows), 1),
         "slowest_seconds": max(r["seconds"] for r in rows),
+        "models_used": dict(Counter(r.get("model") for r in rows if r.get("model"))),
     }
 
 
