@@ -142,6 +142,9 @@ missing. Oracle is not in this file:
   screen and to the server's logs.
 - Look at: `QUERY_LIMIT` and `QUERY_LIMIT_SECONDS`. Together they say how many questions
   one user may ask in that many seconds: 5 in 30 in `.env.example`.
+- Look at: `QUERY_MIN_GAP_SECONDS`. The shortest time allowed between two questions from
+  one user: 2 seconds. No person reads an answer and types a new question that fast, so
+  it's a sign of a script.
 - Look at: `ROOT`. `parents[3]` climbs from `core` to `app` to `backend` to the project
   folder, where `.env` lives. If this file moves, the number has to change with it.
 
@@ -193,13 +196,14 @@ for each job, so a password or its hash can't end up in an API response by mista
 in the `audit_logs` collection. Each entry says what happened, who did it, from which IP
 address, and when.
 - Look at: `AuditAction`. It lists every action that can be logged: `register`, `login`,
-  `login_failed`, `tables_changed`, `query` and `rate_limited`. Add a name here for each
+  `login_failed`, `tables_changed`, `query`, `rate_limited` and `input_rejected`. Add a name here for each
   new action.
 - Look at: `user_id`. It can be empty, for a failed sign-in with an email that has no
   account. `detail` then keeps the email that was tried. It never keeps a password.
 
 **`backend/app/models/queries.py`** describes a question and its answer.
 - `QueryRequest` is what a user sends: one question, up to 500 characters.
+  `MAX_QUESTION_LENGTH` holds the 500, so the input checks use the same number.
 - `QueryAnswer` is what comes back: the status, the answer in plain words, the SQL, the
   result as a `QueryTable` (columns, rows, and whether rows were cut off), and how many
   seconds it took.
@@ -208,6 +212,25 @@ address, and when.
 
 **`backend/app/models/tokens.py`** is what a login sends back: the token, and the word
 `bearer`, which tells the client to send it as `Authorization: Bearer <token>`.
+
+**`backend/app/core/input_checks.py`** checks a question before the AI sees it. It's plain
+Python with no web code, so it's easy to test by itself.
+- Look at: `INVISIBLE`. Zero-width characters show as nothing, so an attacker can hide
+  text in a question that looks harmless to a person but not to the AI.
+- Look at: `DIRECTION`. These characters flip the order text is displayed in, so what a
+  person sees isn't what the AI reads. This is called *Trojan Source*.
+- Look at: the `Cc` check. Control characters, like a null byte or a terminal escape,
+  have no place in a question. A new line and a tab are allowed.
+- Look at: `isalpha`. A question with no letters at all, like `12345 !!!`, isn't a
+  question.
+- Look at: `clean`. *NFKC normalization* turns look-alike characters into plain ones,
+  so full-width `ＤＥＬＴＡ` becomes `DELTA`. The AI, the logs and the guard model coming
+  next all see the same plain text. Some characters get longer when normalized, so the
+  length is checked again afterwards.
+- Look at: `visible`. Refused questions are logged with hidden characters written out,
+  like `\u200b`, so an admin can see exactly what was sent.
+- Your choice: there's no list of banned words. A word list blocks innocent questions
+  and misses anything reworded. Deciding what a question *means* is the guard model's job.
 
 **`backend/app/core/security.py`** hashes passwords and makes and checks tokens.
 - Look at: `PasswordHash.recommended()`. It hashes with *argon2*, which is slow on
@@ -264,6 +287,8 @@ limit. Every question adds one document to `query_turns`.
   user who waits as they're told gets in, even if they tried a few times too early.
 - Look at: the answer. It's how many seconds until the oldest question leaves the
   window, which is when the next one will be allowed.
+- Look at: `min_gap`. Before anything else, it checks how long ago the user's last
+  question was. Under `QUERY_MIN_GAP_SECONDS`, the question is refused the same way.
 - Look at: `expires_at`. MongoDB deletes a document once this time has passed (a *TTL
   index*), so old questions don't pile up. MongoDB only clears them about once a minute,
   so the count still checks `at` itself.
@@ -325,6 +350,9 @@ filter, but for that one route.
 - Look at: `check_query_limit`. It applies the rate limit. Over the limit, the user gets
   `429 Too Many Requests`, with a `Retry-After` header saying how many seconds to wait, and
   the refusal is logged as `rate_limited`. Those logs are what a ban rule will count later.
+- Look at: `checked_question`. It runs the input checks. A refused question gets `422`
+  with the reason and is logged as `input_rejected`. Otherwise the route gets the cleaned
+  question. `CheckedQuestion` is the type and the dependency in one name, like `CurrentUser`.
 
 **`backend/app/core/agents.py`** connects the backend to the agent in `queryproof/`.
 - Look at: `AgentMaker`. It holds the parts that are slow to make or must be shared: the
@@ -342,6 +370,8 @@ question and gets an answer.
   their question costs nothing.
 - Look at: `dependencies=[Depends(check_query_limit)]`. The rate limit runs before
   anything else in the route, so a user who asks too fast never reaches the AI.
+- Look at: `question: CheckedQuestion`. The route only ever sees a question that passed
+  the input checks, already cleaned.
 - Look at: `agents.for_tables(tables)`. The AI can write any SQL, but the database copy it
   gets refuses every table the user wasn't given. A refusal goes back to the AI as an
   error, the same as a typo, so it can try again or say it can't answer.
@@ -382,6 +412,8 @@ shares. pytest finds them here without an import.
   app's `lifespan` doesn't run, so the main database is never touched.
 - Look at: `make_user`. It registers and logs in a user, and can make them an admin by
   changing the database, since no endpoint does that.
+- Look at: `no_gap_between_questions`. It turns the minimum gap off, so tests can ask
+  several questions in a row. The one test of the gap turns it back on.
 
 **`tests/backend/test_auth.py`** checks register, login, `/auth/me` and
 `/auth/me/activity`.
@@ -407,6 +439,14 @@ fake database that uses the real guard, so it needs no API key and no Oracle.
   window don't count, and one user using up their limit doesn't block another.
 - Look at: `give_tables`. It makes the admin only once, so one test can give tables to
   several users.
+- Look at: the input-check tests. A question with a hidden zero-width space gets `422`,
+  never reaches the AI and is logged with the character written out. Full-width letters
+  reach the AI as plain ones. A second question within 2 seconds gets `429`.
+
+**`tests/backend/test_input_checks.py`** tests the input checks by themselves, with no web
+server or database. Each trick (invisible characters, direction changes, control
+characters, no letters, too long once cleaned) is refused, and normal questions are
+accepted, including ones on two lines or in Spanish.
 - Look at: `test_an_ai_failure_is_502_and_logged`. The model raises an error, and the
   user gets `502` without the error's text.
 
