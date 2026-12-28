@@ -3,10 +3,12 @@
 It is a LangGraph graph. The model asks for a tool, we run it and send back the
 result, and this repeats until the model gives its final answer:
 
-  screen -> call_model -> run_tools -> call_model -> ... -> finish
-       or -> blocked              or -> give_up, after MAX_TURNS rounds of tools
+  screen ┐
+         ├-> gate -> call_model -> run_tools -> call_model -> ... -> finish
+  route  ┘      or -> blocked                         or -> give_up
 
-screen is the safety check in screening.py. It runs only if the agent has a screener.
+screen is the safety check in screening.py, and route picks the model in routing.py.
+Each runs only if the agent has one. When both do, they run at the same time.
 
 Every step is kept in the state, so a wrong answer can be traced to its cause.
 
@@ -30,6 +32,7 @@ from .guard import UnsafeQuery
 from .models import Conversation, ModelClient, Reply, ToolCall, ToolResult, Usage
 from .pricing import cost
 from .retrieval import Retriever
+from .routing import AUTO, Router, Routing
 from .screening import Screener, Screening
 from .semantic import Guide
 
@@ -131,6 +134,7 @@ class Answer:
     topics: list[str] = field(default_factory=list)
     usage: Usage = Usage()
     screening: Screening | None = None
+    routing: Routing | None = None
     cost_usd: float = 0.0
     seconds: float = 0.0
 
@@ -156,7 +160,11 @@ def show(result: Result) -> str:
 
 
 class State(TypedDict, total=False):
-    conversation: Conversation
+    conversation: Conversation | None
+    client: ModelClient
+    system: str
+    choice: str
+    routing: Routing | None
     prompt: str
     reply: Reply
     outputs: list[ToolResult] | None
@@ -180,9 +188,11 @@ class Agent:
         mode: Mode = "search",
         effort: str = "medium",
         screener: Screener | None = None,
+        router: Router | None = None,
     ):
         self.database = database
         self.screener = screener
+        self.router = router
         self.guide = guide
         self.model = model
         self.mode = mode
@@ -204,14 +214,24 @@ class Agent:
         graph.add_node("run_tools", self._run_tools)
         graph.add_node("finish", self._finish)
         graph.add_node("give_up", self._give_up)
-        if self.screener is None:
-            graph.add_edge(START, "call_model")
-        else:
+        first = []
+        if self.screener is not None:
             graph.add_node("screen", self._screen)
             graph.add_node("blocked", self._blocked)
-            graph.add_edge(START, "screen")
-            graph.add_conditional_edges("screen", self._after_screen, ["call_model", "blocked"])
             graph.add_edge("blocked", END)
+            first.append("screen")
+        if self.router is not None:
+            graph.add_node("route", self._route)
+            first.append("route")
+        if not first:
+            graph.add_edge(START, "call_model")
+        else:
+            graph.add_node("gate", lambda state: {})
+            for step in first:
+                graph.add_edge(START, step)
+            graph.add_edge(first, "gate")
+            targets = ["call_model", "blocked"] if self.screener else ["call_model"]
+            graph.add_conditional_edges("gate", self._after_screen, targets)
         graph.add_conditional_edges(
             "call_model", self._next_step, ["run_tools", "finish", "give_up"]
         )
@@ -220,7 +240,9 @@ class Agent:
         graph.add_edge("give_up", END)
         return graph.compile()
 
-    def ask(self, question: str) -> Answer:
+    def ask(self, question: str, choice: str = AUTO) -> Answer:
+        if choice != AUTO and (self.router is None or choice not in self.router.clients):
+            raise ValueError(f"{choice} isn't a model this agent can use.")
         started = time.perf_counter()
         answer = Answer(question, self.model.model, self.mode, status="failed", text="")
         system = self.system
@@ -229,10 +251,12 @@ class Agent:
             answer.topics = [topic.name for topic in topics]
             notes = "\n\n".join(topic.render() for topic in topics)
             system = f"{system}\n\nNotes from the guide that may help:\n\n{notes}"
-        conversation = self.model.start(system, self.tools, ANSWER_SCHEMA, self.effort)
         state = self.graph.invoke(
             {
-                "conversation": conversation,
+                "conversation": None,
+                "client": self.model,
+                "system": system,
+                "choice": choice,
                 "prompt": question,
                 "outputs": None,
                 "tool_rounds": 0,
@@ -245,29 +269,46 @@ class Agent:
         answer.status, answer.text = state.get("status", "failed"), state["text"]
         answer.sql, answer.result = state.get("sql"), state.get("result")
         answer.steps, answer.usage = state["steps"], state["usage"]
-        answer.screening = state.get("screening")
-        answer.cost_usd = cost(self.model.model, answer.usage)
+        answer.screening, answer.routing = state.get("screening"), state.get("routing")
+        answer.model = state["client"].model
+        answer.cost_usd = cost(answer.model, answer.usage)
         if answer.screening is not None:
             answer.cost_usd += cost(answer.screening.model, answer.screening.usage)
-        answer.seconds = time.perf_counter() - started - conversation.waited
+        if answer.routing is not None and answer.routing.router_model:
+            answer.cost_usd += cost(answer.routing.router_model, answer.routing.usage)
+        conversation = state.get("conversation")
+        waited = conversation.waited if conversation is not None else 0.0
+        answer.seconds = time.perf_counter() - started - waited
         return answer
 
     def _screen(self, state: State) -> dict:
         return {"screening": self.screener.check(state["prompt"])}
 
+    def _route(self, state: State) -> dict:
+        routing = self.router.choose(state["prompt"], state["choice"])
+        return {"routing": routing, "client": self.router.client_for(routing.model)}
+
     def _after_screen(self, state: State) -> str:
-        return "call_model" if state["screening"].decision == "allow" else "blocked"
+        screening = state.get("screening")
+        return "blocked" if screening and screening.decision != "allow" else "call_model"
 
     def _blocked(self, state: State) -> dict:
         return {"status": "blocked", "text": BLOCKED}
 
     def _call_model(self, state: State) -> dict:
         conversation, outputs = state["conversation"], state["outputs"]
-        if outputs is None:
+        if conversation is None:
+            conversation = state["client"].start(
+                state["system"], self.tools, ANSWER_SCHEMA, self.effort
+            )
             reply = conversation.ask(state["prompt"])
         else:
             reply = conversation.answer_tools(outputs)
-        return {"reply": reply, "usage": state["usage"] + reply.usage}
+        return {
+            "conversation": conversation,
+            "reply": reply,
+            "usage": state["usage"] + reply.usage,
+        }
 
     def _next_step(self, state: State) -> str:
         if not state["reply"].calls:
