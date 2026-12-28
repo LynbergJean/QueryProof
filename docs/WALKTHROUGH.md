@@ -419,14 +419,24 @@ common ones.
 
 **`queryproof/agent.py`** is the AI part. An *agent* is a model in a loop: it asks for
 a tool, gets the result, and decides what to do next.
-- Look at: `_loop`. The whole loop is about 20 lines. If a query fails, the error goes
-  back to the model so it can try again.
+- Look at: `_build_graph`. The loop is a *LangGraph* graph. Each step is a *node* (a
+  function): `call_model` asks the model, `run_tools` runs the tools it asked for,
+  `finish` checks the final answer and `give_up` stops after `MAX_TURNS` rounds. The
+  *edges* say which step comes next. `_next_step` picks the edge after each model reply.
+- Look at: `State`. Everything the steps know is kept in one dictionary. Each node
+  returns only what it changed, and LangGraph merges that in. Later this state can be
+  saved, which is how sessions and "approve the SQL first" will work.
+- Look at: `recursion_limit`. LangGraph stops a graph after 25 steps by default. One
+  round of tools is two steps, so the limit is set to fit `MAX_TURNS` rounds.
+- If a query fails, the error goes back to the model so it can try again.
 - Look at: `_finish`. An answer only counts if its query really ran.
 - Look at: the three modes. `explore` gets no guide, `full` gets all of it, and
   `search` gets the matching parts. The rest stays the same, so a difference in score
   comes from the guide. This is called an *ablation*.
-- Your choice: the loop is hand-written, not built with LangChain or a hosted agent
-  service. You can explain every step and record every step.
+- Your choice: at first the loop was hand-written. It moved to LangGraph without
+  changing what each step does, and the evals checked that the score held. The models
+  are still called through `models.py`, not LangChain, so any change in the score comes
+  from the graph alone.
 
 **`queryproof/models.py`** lets the agent use Gemini or Claude. Each company's API names
 things differently, so one small class per company translates them into the same `Reply`.
