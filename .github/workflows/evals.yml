@@ -23,7 +23,7 @@ on:
         default: "1"
       requests_per_minute:
         description: Slow down to this many requests a minute
-        default: "5"
+        default: "20"
       max_cost:
         description: Spending limit for each combination, in US dollars at paid prices
         default: "3"
@@ -51,7 +51,7 @@ jobs:
       SPLIT: ${{ inputs.split || 'dev' }}
       SCOPE: ${{ inputs.scope || 'all' }}
       REPEAT: ${{ inputs.repeat || '1' }}
-      RATE: ${{ inputs.requests_per_minute || '5' }}
+      RATE: ${{ inputs.requests_per_minute || '20' }}
       MAX_COST: ${{ inputs.max_cost || '2' }}
     steps:
       - name: Check that the API key is set
