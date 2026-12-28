@@ -689,7 +689,7 @@ machines. Both workflows below use it.
 
 **`.github/workflows/tests.yml`** runs every test on GitHub's machines. This is called
 *continuous integration*. It runs once for each pull request, and again when a change
-lands on `main`. The tests are split into two *jobs*, which run at the same time on
+lands on `main`. The tests are split into three *jobs*, which run at the same time on
 separate machines:
 
 - `fast` starts only MongoDB and runs the tests that do not need Oracle. It skips
@@ -697,6 +697,8 @@ separate machines:
 - `oracle` starts Oracle, loads the 7 million flights, runs the tests marked `db`,
   and then scores the guide search. Loading the data takes about three minutes, so
   this is the slow job.
+- `frontend` installs the React app's packages, checks the code with `oxlint`, and
+  checks the types and builds the app. A type error or a broken import fails it.
 
 A test is marked `db` when it needs the loaded Oracle database. `pytest -m "not db"`
 skips those tests, and `pytest -m db` runs only those.
@@ -745,3 +747,79 @@ http://localhost:8000/docs to see every address and try it.
 
 **`tests/api/test_server.py`** visits `/health` without starting a real server and checks the
 reply.
+
+## Part 8: the frontend
+
+The app people use in a browser, built with *React* (a library for building pages out of
+components) and *Vite* (the tool that runs it while you work and builds it for release).
+It lives in `frontend/`. For now it has one screen: the map of your tables.
+
+To run it, start the API on port 8000 as in Part 7, then from `frontend/`:
+`npm install` once, then `npm run dev`, and open http://localhost:5173.
+
+**`frontend/package.json`** lists the packages and the commands. `npm run dev` starts it,
+`npm run build` checks the types and builds it, `npm run lint` checks for mistakes.
+- `@xyflow/react` is *React Flow*: it draws boxes and lines you can drag, zoom and click.
+- `@dagrejs/dagre` works out where each box goes, so linked tables sit side by side.
+- `package-lock.json` pins the exact version of every package, like `uv.lock` does for
+  Python.
+
+**`frontend/vite.config.ts`** sets up Vite.
+- Look at: `proxy`. The page calls `/api/...`, and Vite passes it to the API at
+  `http://127.0.0.1:8000`, without the `/api`. The page and the API then look like one
+  site to the browser, so no *CORS* settings are needed. `API_URL` points it at another
+  port if 8000 is taken.
+
+**`frontend/index.html`** is the one HTML page. React fills in the `root` element.
+
+**`frontend/src/main.tsx`** starts React. **`frontend/src/App.tsx`** shows the sign-in page
+until there's a token, then the map.
+- Look at: `sessionStorage`. The token is kept until the tab closes, so a refresh doesn't
+  sign you out, but it isn't kept forever on a shared computer.
+
+**`frontend/src/api.ts`** is the only file that talks to the API.
+- Look at: `call`. It adds the `Authorization: Bearer` header and turns the API's
+  `detail` message into an error the page can show.
+- Look at: `signIn`. The login endpoint takes a form, not JSON, because it follows the
+  OAuth2 standard.
+
+**`frontend/src/types.ts`** describes the map the API sends, matching
+`backend/app/models/schema_map.py`.
+
+**`frontend/src/LoginPage.tsx`** is the sign-in form. A wrong password shows the API's
+message: "Wrong email or password."
+
+**`frontend/src/MapPage.tsx`** is the map.
+- Look at: `nodes` and `edges`. Each table is a *node*. Each foreign key is an *edge*,
+  drawn from the exact column to the exact column it points to.
+- Look at: `selected`. Clicking a table highlights it and the tables it links to, fades
+  the rest, and zooms to them. Clicking the background clears it.
+- Look at: `search`. Tables whose name or columns don't match fade out.
+- Look at: `useNodesInitialized`. React Flow measures each box after it's drawn. Zooming
+  before that gave a blank screen on the 21-table map, so the zoom waits for it.
+- Look at: `TablePanel`. The side panel for the selected table: what it is, its rows and
+  key, what it points to and what points to it, and a form to tell an admin something
+  looks wrong. The map itself never changes from the page.
+- Look at: `MiniMap`. The small overview in the corner appears only on maps with more
+  than 8 tables, because on small maps it covers a table.
+
+**`frontend/src/TableNode.tsx`** draws one table: its name and row count, then each
+column with its type. `PK` marks the *primary key*, `FK` a *foreign key*. Hovering over
+the mark explains it. Each column has an invisible *handle* on each side, which is where
+a link's line starts or ends.
+
+**`frontend/src/layout.ts`** places the tables.
+- Look at: `placeTables`. dagre puts tables that point to others on the left and the
+  tables they point to on the right. On the full map, 15 tables point to others, which
+  made one column far too tall, so a tall column is wrapped into several side by side.
+
+**`frontend/src/index.css`** holds the styles.
+- Look at: `.primary`. Button styles apply only to the app's own buttons. A first
+  version styled every `button`, which turned React Flow's zoom buttons into blank boxes.
+
+**`frontend/.oxlintrc.json`** sets up *oxlint*, which checks for common mistakes, such as
+breaking React's rules for hooks. **`frontend/tsconfig.json`**,
+**`tsconfig.app.json`** and **`tsconfig.node.json`** set up *TypeScript*, which checks
+that every value has the type the code expects. **`frontend/public/favicon.svg`** is the
+tab icon. **`frontend/.gitignore`** keeps the installed packages and the build out of git.
+
