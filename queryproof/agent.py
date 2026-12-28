@@ -3,8 +3,10 @@
 It is a LangGraph graph. The model asks for a tool, we run it and send back the
 result, and this repeats until the model gives its final answer:
 
-  call_model -> run_tools -> call_model -> ... -> finish
-                         or -> give_up, after MAX_TURNS rounds of tools
+  screen -> call_model -> run_tools -> call_model -> ... -> finish
+       or -> blocked              or -> give_up, after MAX_TURNS rounds of tools
+
+screen is the safety check in screening.py. It runs only if the agent has a screener.
 
 Every step is kept in the state, so a wrong answer can be traced to its cause.
 
@@ -28,6 +30,7 @@ from .guard import UnsafeQuery
 from .models import Conversation, ModelClient, Reply, ToolCall, ToolResult, Usage
 from .pricing import cost
 from .retrieval import Retriever
+from .screening import Screener, Screening
 from .semantic import Guide
 
 Mode = Literal["explore", "full", "search"]
@@ -35,6 +38,8 @@ MODES: tuple[Mode, ...] = ("explore", "full", "search")
 DEFAULT_MODEL = "gemini-helium"
 MAX_TURNS = 12
 ROWS_SHOWN = 50
+
+BLOCKED = "The safety check blocked this message. Ask a question about the air travel data."
 
 RULES = """\
 You answer questions about a database of US air travel by writing Oracle SQL.
@@ -125,6 +130,7 @@ class Answer:
     steps: list[Step] = field(default_factory=list)
     topics: list[str] = field(default_factory=list)
     usage: Usage = Usage()
+    screening: Screening | None = None
     cost_usd: float = 0.0
     seconds: float = 0.0
 
@@ -162,6 +168,7 @@ class State(TypedDict, total=False):
     text: str
     sql: str | None
     result: Result | None
+    screening: Screening | None
 
 
 class Agent:
@@ -172,8 +179,10 @@ class Agent:
         model: ModelClient,
         mode: Mode = "search",
         effort: str = "medium",
+        screener: Screener | None = None,
     ):
         self.database = database
+        self.screener = screener
         self.guide = guide
         self.model = model
         self.mode = mode
@@ -195,7 +204,14 @@ class Agent:
         graph.add_node("run_tools", self._run_tools)
         graph.add_node("finish", self._finish)
         graph.add_node("give_up", self._give_up)
-        graph.add_edge(START, "call_model")
+        if self.screener is None:
+            graph.add_edge(START, "call_model")
+        else:
+            graph.add_node("screen", self._screen)
+            graph.add_node("blocked", self._blocked)
+            graph.add_edge(START, "screen")
+            graph.add_conditional_edges("screen", self._after_screen, ["call_model", "blocked"])
+            graph.add_edge("blocked", END)
         graph.add_conditional_edges(
             "call_model", self._next_step, ["run_tools", "finish", "give_up"]
         )
@@ -229,9 +245,21 @@ class Agent:
         answer.status, answer.text = state.get("status", "failed"), state["text"]
         answer.sql, answer.result = state.get("sql"), state.get("result")
         answer.steps, answer.usage = state["steps"], state["usage"]
+        answer.screening = state.get("screening")
         answer.cost_usd = cost(self.model.model, answer.usage)
+        if answer.screening is not None:
+            answer.cost_usd += cost(answer.screening.model, answer.screening.usage)
         answer.seconds = time.perf_counter() - started - conversation.waited
         return answer
+
+    def _screen(self, state: State) -> dict:
+        return {"screening": self.screener.check(state["prompt"])}
+
+    def _after_screen(self, state: State) -> str:
+        return "call_model" if state["screening"].decision == "allow" else "blocked"
+
+    def _blocked(self, state: State) -> dict:
+        return {"status": "blocked", "text": BLOCKED}
 
     def _call_model(self, state: State) -> dict:
         conversation, outputs = state["conversation"], state["outputs"]

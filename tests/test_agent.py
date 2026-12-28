@@ -7,10 +7,11 @@ different question, which only the evals can answer.
 
 import pytest
 
-from queryproof.agent import MAX_TURNS, RULES, Agent
+from queryproof.agent import BLOCKED, MAX_TURNS, RULES, Agent
 from queryproof.database import QueryFailed, Result
 from queryproof.guard import check
 from queryproof.models import Reply, ToolCall, Usage
+from queryproof.screening import Screening
 from queryproof.semantic import Guide
 
 COUNT = "select count(*) from flights"
@@ -157,3 +158,40 @@ def test_the_users_words_are_never_mixed_with_the_instructions():
     _, model, _ = ask(final())
     assert model.asked == "How many flights were cancelled?"
     assert "Notes from the guide" in model.system and model.system.startswith(RULES)
+
+
+class FixedScreener:
+    def __init__(self, decision):
+        self.decision, self.checked = decision, []
+
+    def check(self, message):
+        self.checked.append(message)
+        return Screening(self.decision, "none" if self.decision == "allow" else "abuse",
+                         "Because.", 0.9, "gemini-3.5-flash-lite", Usage(1_000_000, 0, 0, 0))
+
+
+def screened(decision, *replies):
+    model, screener = ScriptedModel(*replies), FixedScreener(decision)
+    agent = Agent(FakeDatabase(), Guide(), model, screener=screener)
+    return agent.ask("How many flights were cancelled?"), model, screener
+
+
+@pytest.mark.parametrize("decision", ["block", "timeout"])
+def test_a_blocked_message_never_reaches_the_main_model(decision):
+    answer, model, screener = screened(decision)
+    assert answer.status == "blocked" and answer.text == BLOCKED
+    assert not hasattr(model, "asked")
+    assert screener.checked == ["How many flights were cancelled?"]
+    assert answer.screening.decision == decision
+
+
+def test_an_allowed_message_goes_on_and_the_check_is_paid_for():
+    answer, model, _ = screened("allow", final())
+    assert answer.status == "answered" and model.asked == "How many flights were cancelled?"
+    assert answer.cost_usd == pytest.approx(0.30 + 100 * 1.50 / 1e6 + 10 * 7.50 / 1e6)
+
+
+def test_the_check_is_the_first_step_of_the_graph():
+    agent = Agent(FakeDatabase(), Guide(), ScriptedModel(), screener=FixedScreener("allow"))
+    edges = {(edge.source, edge.target) for edge in agent.graph.get_graph().edges}
+    assert ("__start__", "screen") in edges and ("screen", "blocked") in edges
