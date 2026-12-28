@@ -215,6 +215,14 @@ address, and when.
 **`backend/app/models/queries.py`** describes a question and its answer.
 - `QueryRequest` is what a user sends: one question, up to 500 characters.
   `MAX_QUESTION_LENGTH` holds the 500, so the input checks use the same number.
+- `model` in `QueryRequest` is `auto` unless the user picks one of the router's models.
+  Any other name gets `422`.
+- `model` and `level` in `QueryAnswer` say which model answered and, for `auto`, how hard
+  the router judged the question. Both are empty when the safety check blocked it.
+- `retried_from` in `QueryAnswer` names the model that failed first, when the question
+  had to be tried again with the hardest model. The app can show it, so a slow, costly
+  answer has a reason.
+- `ModelOption` is one choice in the list the app will show.
 - `QueryAnswer` is what comes back: the status, the answer in plain words, the SQL, the
   result as a `QueryTable` (columns, rows, and whether rows were cut off), and how many
   seconds it took.
@@ -396,6 +404,7 @@ filter, but for that one route.
   limited to that user's tables. A new agent costs about 3 ms, so there's no need to
   share one between users.
 - Look at: `screener`. Every agent the backend makes gets the safety check.
+- Look at: `router`. Every agent also gets the model router, so `auto` works.
 - Look at: `get_agent_maker`. Routes get the `AgentMaker` with `Depends`, so a test can
   swap in a scripted model and a fake database.
 
@@ -407,6 +416,11 @@ question and gets an answer.
   anything else in the route, so a user who asks too fast never reaches the AI.
 - Look at: `question: CheckedQuestion`. The route only ever sees a question that passed
   the input checks, already cleaned.
+- Look at: `query.model`. The user's choice of model, `auto` by default, goes to the
+  agent with the question. The audit log saves which model answered, and which one
+  failed first if the question was retried.
+- Look at: `GET /queries/models`. The choices for a model picker: `auto`, then each
+  model with its level and a plain label.
 - Look at: `check_not_restricted` in `dependencies`. It runs first, before the rate limit.
 - Look at: `apply_rules`. After a blocked question is logged, the rules may pause or ban
   the account, and the answer tells the user.
@@ -488,6 +502,9 @@ fake database that uses the real guard, so it needs no API key and no Oracle.
 - Look at: the input-check tests. A question with a hidden zero-width space gets `422`,
   never reaches the AI and is logged with the character written out. Full-width letters
   reach the AI as plain ones. A second question within 2 seconds gets `429`.
+- Look at: the model tests. The list of models comes back in order, `auto` reports the
+  model and level, a user can pick a model, an unknown model gets `422`, and a failed
+  answer is retried with the hardest model and logged with `retried_from`.
 - Look at: the pause and ban tests. A `timeout` pauses the account and the next question
   gets `403` with `Retry-After`. `BAN_AFTER_BLOCKS` blocks ban it. Blocks from a failed
   check never count. A pause whose time has passed lets the user in.
