@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronIcon } from './icons'
+import { CheckIcon, ChevronIcon } from './icons'
 import type { ModelOption } from './types'
 
 const AUTO: ModelOption = { id: 'auto', level: null, label: 'Picks a model for each question' }
@@ -63,6 +63,7 @@ export function ModelMenu({
                 <span className="model-label">
                   {option.id === 'auto' ? AUTO.label : option.label}
                 </span>
+                {option.id === current.id && <CheckIcon size={16} />}
               </button>
             </li>
           ))}
