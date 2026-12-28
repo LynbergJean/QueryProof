@@ -11,6 +11,11 @@ def anyio_backend():
     return "asyncio"
 
 
+@pytest.fixture(autouse=True)
+def no_gap_between_questions(monkeypatch):
+    monkeypatch.setattr(settings, "QUERY_MIN_GAP_SECONDS", 0)
+
+
 @pytest.fixture
 async def db():
     assert settings.MONGO_TEST_DB_NAME != settings.MONGO_MAIN_DB_NAME
