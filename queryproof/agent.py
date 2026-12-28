@@ -1,8 +1,12 @@
 """The agent: turns a question into checked SQL, runs it, and answers.
 
-It is a loop. The model asks for a tool, we run it and send back the result, and
-this repeats until the model gives its final answer. The loop is written out here,
-not taken from a framework, so every step can be recorded and measured.
+It is a LangGraph graph. The model asks for a tool, we run it and send back the
+result, and this repeats until the model gives its final answer:
+
+  call_model -> run_tools -> call_model -> ... -> finish
+                                      \-> give_up, after MAX_TURNS rounds of tools
+
+Every step is kept in the state, so a wrong answer can be traced to its cause.
 
 The mode decides how the model learns about the database. Everything else is the
 same, so comparing modes shows what the guide is worth:
@@ -15,7 +19,9 @@ same, so comparing modes shows what the guide is worth:
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Literal
+from typing import Literal, TypedDict
+
+from langgraph.graph import END, START, StateGraph
 
 from .database import Database, QueryFailed, Result
 from .guard import UnsafeQuery
@@ -125,6 +131,7 @@ class Answer:
 
 def show(result: Result) -> str:
     """Write a query result as text for the model."""
+
     def cell(value) -> str:
         if value is None:
             return "(empty)"
@@ -140,6 +147,21 @@ def show(result: Result) -> str:
     else:
         lines.append(f"({count} rows)")
     return "\n".join(lines)
+
+
+class State(TypedDict, total=False):
+    conversation: Conversation
+    prompt: str
+    reply: Reply
+    outputs: list[ToolResult] | None
+    tool_rounds: int
+    usage: Usage
+    steps: list[Step]
+    results: dict[str, Result]
+    status: str
+    text: str
+    sql: str | None
+    result: Result | None
 
 
 class Agent:
@@ -165,6 +187,22 @@ class Agent:
         knowledge = {"explore": "", "full": guide.full_text, "search": guide.summary}
         self.tools = [RUN_SQL, *tools[mode]]
         self.system = f"{RULES}\n\n{knowledge[mode]}".strip()
+        self.graph = self._build_graph()
+
+    def _build_graph(self):
+        graph = StateGraph(State)
+        graph.add_node("call_model", self._call_model)
+        graph.add_node("run_tools", self._run_tools)
+        graph.add_node("finish", self._finish)
+        graph.add_node("give_up", self._give_up)
+        graph.add_edge(START, "call_model")
+        graph.add_conditional_edges(
+            "call_model", self._next_step, ["run_tools", "finish", "give_up"]
+        )
+        graph.add_edge("run_tools", "call_model")
+        graph.add_edge("finish", END)
+        graph.add_edge("give_up", END)
+        return graph.compile()
 
     def ask(self, question: str) -> Answer:
         started = time.perf_counter()
@@ -176,44 +214,66 @@ class Agent:
             notes = "\n\n".join(topic.render() for topic in topics)
             prompt = f"Notes from the guide that may help:\n\n{notes}\n\n{prompt}"
         conversation = self.model.start(self.system, self.tools, ANSWER_SCHEMA, self.effort)
-        self._loop(conversation, prompt, answer)
+        state = self.graph.invoke(
+            {
+                "conversation": conversation,
+                "prompt": prompt,
+                "outputs": None,
+                "tool_rounds": 0,
+                "usage": Usage(),
+                "steps": [],
+                "results": {},
+            },
+            {"recursion_limit": 2 * MAX_TURNS + 5},
+        )
+        answer.status, answer.text = state.get("status", "failed"), state["text"]
+        answer.sql, answer.result = state.get("sql"), state.get("result")
+        answer.steps, answer.usage = state["steps"], state["usage"]
         answer.cost_usd = cost(self.model.model, answer.usage)
         answer.seconds = time.perf_counter() - started - conversation.waited
         return answer
 
-    def _loop(self, conversation: Conversation, prompt: str, answer: Answer) -> None:
-        results: dict[str, Result] = {}
-        reply = conversation.ask(prompt)
-        for _ in range(MAX_TURNS):
-            answer.usage += reply.usage
-            if not reply.calls:
-                self._finish(reply, results, answer)
-                return
-            outputs = []
-            for call in reply.calls:
-                output, ok = self._use_tool(call, results)
-                answer.steps.append(Step(call.name, call.input, output, ok))
-                outputs.append(ToolResult(call, output, ok))
-            reply = conversation.answer_tools(outputs)
-        answer.usage += reply.usage
-        if reply.calls:
-            answer.text = f"No answer after {MAX_TURNS} rounds of tools."
+    def _call_model(self, state: State) -> dict:
+        conversation, outputs = state["conversation"], state["outputs"]
+        if outputs is None:
+            reply = conversation.ask(state["prompt"])
         else:
-            self._finish(reply, results, answer)
+            reply = conversation.answer_tools(outputs)
+        return {"reply": reply, "usage": state["usage"] + reply.usage}
 
-    def _finish(self, reply: Reply, results: dict[str, Result], answer: Answer) -> None:
+    def _next_step(self, state: State) -> str:
+        if not state["reply"].calls:
+            return "finish"
+        return "run_tools" if state["tool_rounds"] < MAX_TURNS else "give_up"
+
+    def _run_tools(self, state: State) -> dict:
+        results, steps, outputs = dict(state["results"]), list(state["steps"]), []
+        for call in state["reply"].calls:
+            output, ok = self._use_tool(call, results)
+            steps.append(Step(call.name, call.input, output, ok))
+            outputs.append(ToolResult(call, output, ok))
+        return {
+            "outputs": outputs,
+            "steps": steps,
+            "results": results,
+            "tool_rounds": state["tool_rounds"] + 1,
+        }
+
+    def _give_up(self, state: State) -> dict:
+        return {"text": f"No answer after {MAX_TURNS} rounds of tools."}
+
+    def _finish(self, state: State) -> dict:
+        reply = state["reply"]
         if reply.final is None:
-            answer.text = f"The model stopped early: {reply.stopped}."
-            return
-        answer.text, answer.sql = reply.final["answer"], reply.final["sql"]
+            return {"text": f"The model stopped early: {reply.stopped}."}
+        text, sql = reply.final["answer"], reply.final["sql"]
         if reply.final["status"] != "answered":
-            answer.status = reply.final["status"]
-            return
+            return {"status": reply.final["status"], "text": text, "sql": sql}
         try:
-            answer.result = results.get(answer.sql) or self.database.run(answer.sql or "")
-            answer.status = "answered"
+            result = state["results"].get(sql) or self.database.run(sql or "")
         except (UnsafeQuery, QueryFailed) as error:
-            answer.text = f"The final query did not run: {error}"
+            return {"text": f"The final query did not run: {error}", "sql": sql}
+        return {"status": "answered", "text": text, "sql": sql, "result": result}
 
     def _use_tool(self, call: ToolCall, results: dict[str, Result]) -> tuple[str, bool]:
         """Run one tool. Returns the text for the model and whether it worked."""
