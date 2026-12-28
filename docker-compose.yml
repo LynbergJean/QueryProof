@@ -21,6 +21,10 @@ services:
       - "127.0.0.1:27018:27017"
     volumes:
       - mongo-data:/data/db
+    ulimits:
+      nofile:
+        soft: 64000
+        hard: 64000
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
