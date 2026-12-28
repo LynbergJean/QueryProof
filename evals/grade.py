@@ -25,8 +25,8 @@ def same_number(right, given) -> bool:
     if float(right).is_integer():
         return float(given) == float(right)
     text = f"{given:f}" if isinstance(given, Decimal) else repr(given)
-    places = len(text.partition(".")[2]) if "e" not in text else 6
-    return places >= 1 and abs(float(given) - float(right)) <= 0.5 * 10**-places + 1e-9
+    places = max(len(text.partition(".")[2]), 1) if "e" not in text else 6
+    return abs(float(given) - float(right)) <= 0.5 * 10**-places + 1e-9
 
 
 def same_month(right: datetime, given) -> bool:
