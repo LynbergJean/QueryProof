@@ -511,9 +511,9 @@ async def test_a_failed_answer_is_retried_and_the_retry_is_logged(
     user_id, headers = await make_user("user@example.com")
     await give_tables(user_id, ["flights"])
     tiers[TIERS["simple"]].replies.append(Reply(stopped="max_tokens"))
-    tiers[TIERS["hardest"]].replies.append(final())
+    tiers[TIERS["standard"]].replies.append(final())
     body = (await ask(api, headers)).json()
-    assert body["status"] == "answered" and body["model"] == TIERS["hardest"]
+    assert body["status"] == "answered" and body["model"] == TIERS["standard"]
     assert body["retried_from"] == TIERS["simple"]
     event = await db.audit_logs.find_one({"action": "query"})
     assert event["detail"]["retried_from"] == TIERS["simple"]
