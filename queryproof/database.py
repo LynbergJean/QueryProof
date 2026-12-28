@@ -29,6 +29,9 @@ class Result:
     truncated: bool
     seconds: float
 
+    def __post_init__(self):
+        object.__setattr__(self, "rows", [tuple(row) for row in self.rows])
+
 
 class Database:
     """A small pool of read-only connections that can see only the given tables."""
