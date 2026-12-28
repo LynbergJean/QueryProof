@@ -25,14 +25,17 @@ class ScriptedModel:
         self.calls = 0
         self.asked = []
 
-    def start(self, system, tools, schema, effort):
+    def start(self, system, tools, schema, effort, history=None):
+        self.messages = list(history or [system])
         return self
 
     def ask(self, text):
         self.asked.append(text)
+        self.messages.append(text)
         return self.next()
 
     def answer_tools(self, results):
+        self.messages.append(results)
         return self.next()
 
     def next(self):
