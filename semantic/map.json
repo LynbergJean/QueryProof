@@ -1,0 +1,1960 @@
+{
+ "tables": [
+  {
+   "name": "aircraft",
+   "meaning": "One row per individual plane, from the FAA registry.",
+   "rows": 6133,
+   "primary_key": [
+    "tail_number"
+   ],
+   "columns": [
+    {
+     "name": "tail_number",
+     "type": "VARCHAR2(6)",
+     "nullable": false
+    },
+    {
+     "name": "manufacturer",
+     "type": "VARCHAR2(30)",
+     "nullable": true
+    },
+    {
+     "name": "model",
+     "type": "VARCHAR2(20)",
+     "nullable": true
+    },
+    {
+     "name": "year_built",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "engine_count",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "seat_count",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "in_faa_registry",
+     "type": "NUMBER",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "aircraft_operating_costs",
+   "meaning": "Quarterly cost of flying each aircraft type, per airline and region, in thousands.",
+   "rows": 2400,
+   "primary_key": [
+    "carrier_code",
+    "region",
+    "year",
+    "quarter",
+    "aircraft_type",
+    "aircraft_config"
+   ],
+   "columns": [
+    {
+     "name": "carrier_code",
+     "type": "VARCHAR2(5)",
+     "nullable": false
+    },
+    {
+     "name": "region",
+     "type": "VARCHAR2(1)",
+     "nullable": false
+    },
+    {
+     "name": "year",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "quarter",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "aircraft_type",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "aircraft_config",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "pilot_fly_ops",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "fuel_fly_ops",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "rental_fly_ops",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "tot_fly_ops",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "tot_dir_maint",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "tot_flt_maint_memo",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "tot_air_op_expenses",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "total_air_hours",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "air_days_assign",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "air_fuels_issued",
+     "type": "NUMBER",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "aircraft_types",
+   "meaning": "What each aircraft type code means.",
+   "rows": 177,
+   "primary_key": [
+    "aircraft_type"
+   ],
+   "columns": [
+    {
+     "name": "aircraft_type",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "type_name",
+     "type": "VARCHAR2(200)",
+     "nullable": false
+    },
+    {
+     "name": "aircraft_group",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "aircraft_group_name",
+     "type": "VARCHAR2(80)",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "airlines",
+   "meaning": "One row per airline that operates flights.",
+   "rows": 14,
+   "primary_key": [
+    "carrier_code"
+   ],
+   "columns": [
+    {
+     "name": "carrier_code",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "airline_name",
+     "type": "VARCHAR2(100)",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "airport_directory",
+   "meaning": "One row per airport in the report tables, worldwide, with its metropolitan area.",
+   "rows": 2104,
+   "primary_key": [
+    "airport_code"
+   ],
+   "columns": [
+    {
+     "name": "airport_code",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "city_name",
+     "type": "VARCHAR2(60)",
+     "nullable": false
+    },
+    {
+     "name": "state_abr",
+     "type": "VARCHAR2(2)",
+     "nullable": true
+    },
+    {
+     "name": "country",
+     "type": "VARCHAR2(2)",
+     "nullable": false
+    },
+    {
+     "name": "country_name",
+     "type": "VARCHAR2(60)",
+     "nullable": false
+    },
+    {
+     "name": "city_market_id",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "city_market_name",
+     "type": "VARCHAR2(80)",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "airport_weather",
+   "meaning": "One row per airport per day. 37 smaller airports have no weather.",
+   "rows": 114732,
+   "primary_key": [
+    "airport_code",
+    "weather_date"
+   ],
+   "columns": [
+    {
+     "name": "airport_code",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "weather_date",
+     "type": "DATE",
+     "nullable": false
+    },
+    {
+     "name": "station_id",
+     "type": "VARCHAR2(11)",
+     "nullable": false
+    },
+    {
+     "name": "precip_mm",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "snowfall_mm",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "snow_depth_mm",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "temp_max_c",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "temp_min_c",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "avg_wind_mps",
+     "type": "NUMBER",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "airports",
+   "meaning": "One row per airport, with its city, state and position.",
+   "rows": 352,
+   "primary_key": [
+    "airport_code"
+   ],
+   "columns": [
+    {
+     "name": "airport_code",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "airport_name",
+     "type": "VARCHAR2(120)",
+     "nullable": true
+    },
+    {
+     "name": "city",
+     "type": "VARCHAR2(80)",
+     "nullable": false
+    },
+    {
+     "name": "state_code",
+     "type": "VARCHAR2(2)",
+     "nullable": true
+    },
+    {
+     "name": "state_name",
+     "type": "VARCHAR2(50)",
+     "nullable": true
+    },
+    {
+     "name": "latitude",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "longitude",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "elevation_ft",
+     "type": "NUMBER",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "baggage_reports",
+   "meaning": "Monthly checked bags and lost or damaged bags per airline.",
+   "rows": 216,
+   "primary_key": [
+    "carrier_code",
+    "form_type",
+    "year",
+    "month"
+   ],
+   "columns": [
+    {
+     "name": "carrier_code",
+     "type": "VARCHAR2(5)",
+     "nullable": false
+    },
+    {
+     "name": "form_type",
+     "type": "VARCHAR2(6)",
+     "nullable": false
+    },
+    {
+     "name": "year",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "month",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "mishandled_baggage",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "enplaned_baggage",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "mishandled_wchr_sctr",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "enplaned_wchr_sctr",
+     "type": "NUMBER",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "balance_sheets",
+   "meaning": "What each airline owned and owed at the end of each quarter, in thousands of dollars.",
+   "rows": 209,
+   "primary_key": [
+    "carrier_code",
+    "region",
+    "year",
+    "quarter"
+   ],
+   "columns": [
+    {
+     "name": "carrier_code",
+     "type": "VARCHAR2(5)",
+     "nullable": false
+    },
+    {
+     "name": "region",
+     "type": "VARCHAR2(1)",
+     "nullable": false
+    },
+    {
+     "name": "year",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "quarter",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "cash",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "short_term_inv",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "accts_receivable",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "curr_assets",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "flight_equip",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "prop_equip",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "assets",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "long_debt_cur_mat",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "accts_pay_trade",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "liab_air_traffic",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "curr_liabilities",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "long_term_debt",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "non_rec_liab",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "ret_earnings",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "sh_hld_equit_net",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "liab_sh_hld_equity",
+     "type": "NUMBER",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "carriers",
+   "meaning": "One row per airline in the report tables, 301 in all, including foreign and cargo airlines.",
+   "rows": 301,
+   "primary_key": [
+    "carrier_code"
+   ],
+   "columns": [
+    {
+     "name": "carrier_code",
+     "type": "VARCHAR2(5)",
+     "nullable": false
+    },
+    {
+     "name": "carrier_name",
+     "type": "VARCHAR2(100)",
+     "nullable": false
+    },
+    {
+     "name": "carrier_group",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "carrier_group_name",
+     "type": "VARCHAR2(60)",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "employees_by_job",
+   "meaning": "Staff per airline by type of job, once a year.",
+   "rows": 97,
+   "primary_key": [
+    "carrier_code",
+    "entity",
+    "year"
+   ],
+   "columns": [
+    {
+     "name": "carrier_code",
+     "type": "VARCHAR2(5)",
+     "nullable": false
+    },
+    {
+     "name": "entity",
+     "type": "VARCHAR2(1)",
+     "nullable": false
+    },
+    {
+     "name": "year",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "general_manage",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "pilots_copilots",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "other_flt_pers",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "pass_gen_svc_admin",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "maintenance",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "arcft_traf_handling_grp1",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "gen_arcft_traf_handling",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "aircraft_control",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "passenger_handling",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "cargo_handling",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "trainees_intructor",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "statistical",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "traffic_soliciters",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "other",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "transport_related",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "total",
+     "type": "NUMBER",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "employees_monthly",
+   "meaning": "Full-time and part-time staff per airline each month.",
+   "rows": 664,
+   "primary_key": [
+    "carrier_code",
+    "year",
+    "month"
+   ],
+   "columns": [
+    {
+     "name": "carrier_code",
+     "type": "VARCHAR2(5)",
+     "nullable": false
+    },
+    {
+     "name": "year",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "month",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "empfull",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "emppart",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "emptotal",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "empfte",
+     "type": "NUMBER",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "fleet_inventory",
+   "meaning": "Every aircraft each airline owned or leased at the end of 2025.",
+   "rows": 8147,
+   "primary_key": [
+    "carrier_code",
+    "year",
+    "tail_number"
+   ],
+   "columns": [
+    {
+     "name": "carrier_code",
+     "type": "VARCHAR2(5)",
+     "nullable": false
+    },
+    {
+     "name": "year",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "tail_number",
+     "type": "VARCHAR2(10)",
+     "nullable": false
+    },
+    {
+     "name": "serial_number",
+     "type": "VARCHAR2(20)",
+     "nullable": true
+    },
+    {
+     "name": "manufacture_year",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "manufacturer",
+     "type": "VARCHAR2(60)",
+     "nullable": true
+    },
+    {
+     "name": "model",
+     "type": "VARCHAR2(60)",
+     "nullable": true
+    },
+    {
+     "name": "aircraft_type",
+     "type": "VARCHAR2(3)",
+     "nullable": true
+    },
+    {
+     "name": "aircraft_config",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "number_of_seats",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "capacity_in_pounds",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "aircraft_status",
+     "type": "VARCHAR2(1)",
+     "nullable": true
+    },
+    {
+     "name": "operating_status",
+     "type": "VARCHAR2(1)",
+     "nullable": true
+    },
+    {
+     "name": "acquisition_date",
+     "type": "DATE",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "flights",
+   "meaning": "One row per scheduled flight, including cancelled and diverted ones.",
+   "rows": 7001619,
+   "primary_key": [
+    "flight_id"
+   ],
+   "columns": [
+    {
+     "name": "flight_id",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "flight_date",
+     "type": "DATE",
+     "nullable": false
+    },
+    {
+     "name": "carrier_code",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "flight_number",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "tail_number",
+     "type": "VARCHAR2(6)",
+     "nullable": true
+    },
+    {
+     "name": "origin",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "dest",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "crs_dep_time",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "dep_time",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "dep_delay",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "taxi_out",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "taxi_in",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "crs_arr_time",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "arr_time",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "arr_delay",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "cancelled",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "cancellation_code",
+     "type": "VARCHAR2(1)",
+     "nullable": true
+    },
+    {
+     "name": "diverted",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "crs_elapsed_time",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "actual_elapsed_time",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "air_time",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "distance",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "carrier_delay",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "weather_delay",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "nas_delay",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "security_delay",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "late_aircraft_delay",
+     "type": "NUMBER",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "fuel_use",
+   "meaning": "Monthly fuel bought by each airline, in gallons and dollars.",
+   "rows": 628,
+   "primary_key": [
+    "carrier_code",
+    "year",
+    "month"
+   ],
+   "columns": [
+    {
+     "name": "carrier_code",
+     "type": "VARCHAR2(5)",
+     "nullable": false
+    },
+    {
+     "name": "year",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "month",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "sdomt_gallons",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "sint_gallons",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "ts_gallons",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "tn_gallons",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "tdomt_gallons",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "tint_gallons",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "total_gallons",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "sdomt_cost",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "sint_cost",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "ts_cost",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "tn_cost",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "tdomt_cost",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "tint_cost",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "total_cost",
+     "type": "NUMBER",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "income_statements",
+   "meaning": "Quarterly revenue, costs by activity and profit per airline and region, in thousands of dollars.",
+   "rows": 398,
+   "primary_key": [
+    "carrier_code",
+    "region",
+    "year",
+    "quarter"
+   ],
+   "columns": [
+    {
+     "name": "carrier_code",
+     "type": "VARCHAR2(5)",
+     "nullable": false
+    },
+    {
+     "name": "region",
+     "type": "VARCHAR2(1)",
+     "nullable": false
+    },
+    {
+     "name": "year",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "quarter",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "trans_rev_pax",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "mail",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "prop_freight",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "prop_bag",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "charter_pax",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "charter_prop",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "res_cancel_fees",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "misc_op_rev",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "pub_svc_revenue",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "trans_revenue",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "op_revenues",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "flying_ops",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "maintenance",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "pax_service",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "aircft_services",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "promotion_sales",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "general_admin",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "general_services",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "deprec_amort",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "trans_expenses",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "op_expenses",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "op_profit_loss",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "interest_long_debt",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "interest_exp_oth",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "non_op_income",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "income_pre_tax",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "income_tax",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "net_income",
+     "type": "NUMBER",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "market_traffic",
+   "meaning": "Monthly passengers and cargo per airline, from where they boarded to where they left that flight number.",
+   "rows": 327441,
+   "primary_key": [],
+   "columns": [
+    {
+     "name": "carrier_code",
+     "type": "VARCHAR2(5)",
+     "nullable": false
+    },
+    {
+     "name": "region",
+     "type": "VARCHAR2(1)",
+     "nullable": false
+    },
+    {
+     "name": "data_source",
+     "type": "VARCHAR2(2)",
+     "nullable": false
+    },
+    {
+     "name": "service_class",
+     "type": "VARCHAR2(1)",
+     "nullable": false
+    },
+    {
+     "name": "year",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "month",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "origin",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "dest",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "passengers",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "freight",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "mail",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "distance",
+     "type": "NUMBER",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "operating_expenses",
+   "meaning": "Quarterly costs by what was bought, such as wages or fuel, per airline and region, in thousands of dollars.",
+   "rows": 386,
+   "primary_key": [
+    "carrier_code",
+    "region",
+    "year",
+    "quarter"
+   ],
+   "columns": [
+    {
+     "name": "carrier_code",
+     "type": "VARCHAR2(5)",
+     "nullable": false
+    },
+    {
+     "name": "region",
+     "type": "VARCHAR2(1)",
+     "nullable": false
+    },
+    {
+     "name": "year",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "quarter",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "salaries_mgt",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "salaries_flight",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "salaries_maint",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "salaries_traffic",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "salaries_other",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "salaries",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "benefits",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "salaries_benefits",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "aircraft_fuel",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "maint_material",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "food",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "other_materials",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "materials_total",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "advertising",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "communication",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "insurance",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "outside_equip",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "commisions_pax",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "commissions_cargo",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "other_services",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "services_total",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "landing_fees",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "rentals",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "depreciation",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "amortization",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "other",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "trans_expense",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "op_expense",
+     "type": "NUMBER",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "runways",
+   "meaning": "One row per runway at the airports in the airports table.",
+   "rows": 878,
+   "primary_key": [],
+   "columns": [
+    {
+     "name": "airport_code",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "runway",
+     "type": "VARCHAR2(12)",
+     "nullable": false
+    },
+    {
+     "name": "length_ft",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "width_ft",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "surface",
+     "type": "VARCHAR2(40)",
+     "nullable": true
+    },
+    {
+     "name": "lighted",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "closed",
+     "type": "NUMBER",
+     "nullable": false
+    }
+   ]
+  },
+  {
+   "name": "segment_traffic",
+   "meaning": "Monthly flights, seats, passengers and cargo per airline, nonstop route and aircraft type.",
+   "rows": 571262,
+   "primary_key": [],
+   "columns": [
+    {
+     "name": "carrier_code",
+     "type": "VARCHAR2(5)",
+     "nullable": false
+    },
+    {
+     "name": "region",
+     "type": "VARCHAR2(1)",
+     "nullable": false
+    },
+    {
+     "name": "data_source",
+     "type": "VARCHAR2(2)",
+     "nullable": false
+    },
+    {
+     "name": "service_class",
+     "type": "VARCHAR2(1)",
+     "nullable": false
+    },
+    {
+     "name": "year",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "month",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "origin",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "dest",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "aircraft_type",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "aircraft_config",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "departures_scheduled",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "departures_performed",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "payload",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "seats",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "passengers",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "freight",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "mail",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "distance",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "ramp_to_ramp",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "air_time",
+     "type": "NUMBER",
+     "nullable": true
+    }
+   ]
+  },
+  {
+   "name": "ticket_fares",
+   "meaning": "A 10% sample of domestic tickets, January to June. One row per one-way trip at one price.",
+   "rows": 15747448,
+   "primary_key": [],
+   "columns": [
+    {
+     "name": "market_id",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "itinerary_id",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "year",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "quarter",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "origin",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "dest",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "airport_group",
+     "type": "VARCHAR2(40)",
+     "nullable": false
+    },
+    {
+     "name": "ticketing_carrier",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "operating_carrier",
+     "type": "VARCHAR2(3)",
+     "nullable": false
+    },
+    {
+     "name": "op_carrier_group",
+     "type": "VARCHAR2(40)",
+     "nullable": false
+    },
+    {
+     "name": "market_coupons",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "passengers",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "market_fare",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "bulk_fare",
+     "type": "NUMBER",
+     "nullable": false
+    },
+    {
+     "name": "market_miles_flown",
+     "type": "NUMBER",
+     "nullable": true
+    },
+    {
+     "name": "nonstop_miles",
+     "type": "NUMBER",
+     "nullable": true
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "name": "costs_carrier_fk",
+   "from": "aircraft_operating_costs",
+   "columns": [
+    "carrier_code"
+   ],
+   "to": "carriers",
+   "to_columns": [
+    "carrier_code"
+   ]
+  },
+  {
+   "name": "costs_type_fk",
+   "from": "aircraft_operating_costs",
+   "columns": [
+    "aircraft_type"
+   ],
+   "to": "aircraft_types",
+   "to_columns": [
+    "aircraft_type"
+   ]
+  },
+  {
+   "name": "airport_weather_airport_fk",
+   "from": "airport_weather",
+   "columns": [
+    "airport_code"
+   ],
+   "to": "airports",
+   "to_columns": [
+    "airport_code"
+   ]
+  },
+  {
+   "name": "baggage_carrier_fk",
+   "from": "baggage_reports",
+   "columns": [
+    "carrier_code"
+   ],
+   "to": "carriers",
+   "to_columns": [
+    "carrier_code"
+   ]
+  },
+  {
+   "name": "balance_carrier_fk",
+   "from": "balance_sheets",
+   "columns": [
+    "carrier_code"
+   ],
+   "to": "carriers",
+   "to_columns": [
+    "carrier_code"
+   ]
+  },
+  {
+   "name": "jobs_carrier_fk",
+   "from": "employees_by_job",
+   "columns": [
+    "carrier_code"
+   ],
+   "to": "carriers",
+   "to_columns": [
+    "carrier_code"
+   ]
+  },
+  {
+   "name": "employees_carrier_fk",
+   "from": "employees_monthly",
+   "columns": [
+    "carrier_code"
+   ],
+   "to": "carriers",
+   "to_columns": [
+    "carrier_code"
+   ]
+  },
+  {
+   "name": "fleet_carrier_fk",
+   "from": "fleet_inventory",
+   "columns": [
+    "carrier_code"
+   ],
+   "to": "carriers",
+   "to_columns": [
+    "carrier_code"
+   ]
+  },
+  {
+   "name": "fleet_type_fk",
+   "from": "fleet_inventory",
+   "columns": [
+    "aircraft_type"
+   ],
+   "to": "aircraft_types",
+   "to_columns": [
+    "aircraft_type"
+   ]
+  },
+  {
+   "name": "flights_aircraft_fk",
+   "from": "flights",
+   "columns": [
+    "tail_number"
+   ],
+   "to": "aircraft",
+   "to_columns": [
+    "tail_number"
+   ]
+  },
+  {
+   "name": "flights_airline_fk",
+   "from": "flights",
+   "columns": [
+    "carrier_code"
+   ],
+   "to": "airlines",
+   "to_columns": [
+    "carrier_code"
+   ]
+  },
+  {
+   "name": "flights_dest_fk",
+   "from": "flights",
+   "columns": [
+    "dest"
+   ],
+   "to": "airports",
+   "to_columns": [
+    "airport_code"
+   ]
+  },
+  {
+   "name": "flights_origin_fk",
+   "from": "flights",
+   "columns": [
+    "origin"
+   ],
+   "to": "airports",
+   "to_columns": [
+    "airport_code"
+   ]
+  },
+  {
+   "name": "fuel_carrier_fk",
+   "from": "fuel_use",
+   "columns": [
+    "carrier_code"
+   ],
+   "to": "carriers",
+   "to_columns": [
+    "carrier_code"
+   ]
+  },
+  {
+   "name": "income_carrier_fk",
+   "from": "income_statements",
+   "columns": [
+    "carrier_code"
+   ],
+   "to": "carriers",
+   "to_columns": [
+    "carrier_code"
+   ]
+  },
+  {
+   "name": "market_carrier_fk",
+   "from": "market_traffic",
+   "columns": [
+    "carrier_code"
+   ],
+   "to": "carriers",
+   "to_columns": [
+    "carrier_code"
+   ]
+  },
+  {
+   "name": "market_dest_fk",
+   "from": "market_traffic",
+   "columns": [
+    "dest"
+   ],
+   "to": "airport_directory",
+   "to_columns": [
+    "airport_code"
+   ]
+  },
+  {
+   "name": "market_origin_fk",
+   "from": "market_traffic",
+   "columns": [
+    "origin"
+   ],
+   "to": "airport_directory",
+   "to_columns": [
+    "airport_code"
+   ]
+  },
+  {
+   "name": "expenses_carrier_fk",
+   "from": "operating_expenses",
+   "columns": [
+    "carrier_code"
+   ],
+   "to": "carriers",
+   "to_columns": [
+    "carrier_code"
+   ]
+  },
+  {
+   "name": "runways_airport_fk",
+   "from": "runways",
+   "columns": [
+    "airport_code"
+   ],
+   "to": "airports",
+   "to_columns": [
+    "airport_code"
+   ]
+  },
+  {
+   "name": "segment_carrier_fk",
+   "from": "segment_traffic",
+   "columns": [
+    "carrier_code"
+   ],
+   "to": "carriers",
+   "to_columns": [
+    "carrier_code"
+   ]
+  },
+  {
+   "name": "segment_dest_fk",
+   "from": "segment_traffic",
+   "columns": [
+    "dest"
+   ],
+   "to": "airport_directory",
+   "to_columns": [
+    "airport_code"
+   ]
+  },
+  {
+   "name": "segment_origin_fk",
+   "from": "segment_traffic",
+   "columns": [
+    "origin"
+   ],
+   "to": "airport_directory",
+   "to_columns": [
+    "airport_code"
+   ]
+  },
+  {
+   "name": "segment_type_fk",
+   "from": "segment_traffic",
+   "columns": [
+    "aircraft_type"
+   ],
+   "to": "aircraft_types",
+   "to_columns": [
+    "aircraft_type"
+   ]
+  },
+  {
+   "name": "fares_dest_fk",
+   "from": "ticket_fares",
+   "columns": [
+    "dest"
+   ],
+   "to": "airport_directory",
+   "to_columns": [
+    "airport_code"
+   ]
+  },
+  {
+   "name": "fares_origin_fk",
+   "from": "ticket_fares",
+   "columns": [
+    "origin"
+   ],
+   "to": "airport_directory",
+   "to_columns": [
+    "airport_code"
+   ]
+  }
+ ]
+}
