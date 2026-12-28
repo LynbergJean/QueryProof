@@ -269,3 +269,63 @@ def test_a_blocked_message_is_still_blocked_with_a_router():
     answer, clients = routed("hard", screener=FixedScreener("block"))
     assert answer.status == "blocked"
     assert not any(hasattr(client, "asked") for client in clients.values())
+
+
+def tried(difficulty, replies, choice="auto"):
+    clients = {name: ScriptedModel(*replies.get(name, [])) for name in TIERS.values()}
+    for name, client in clients.items():
+        client.model = name
+    router = Router(Guide(), Judge(difficulty), clients)
+    agent = Agent(FakeDatabase(), Guide(), ScriptedModel(), router=router)
+    return agent.ask("How many flights were cancelled?", choice), clients
+
+
+BROKEN = Reply(stopped="max_tokens", usage=Usage(100, 0, 0, 10))
+
+
+def test_a_failed_answer_is_tried_again_with_the_hardest_model():
+    answer, clients = tried(
+        "simple", {"gemini-3.1-flash-lite": [BROKEN], "gemini-4-carbon": [final()]}
+    )
+    assert answer.status == "answered" and answer.model == "gemini-4-carbon"
+    assert answer.retry.model == "gemini-3.1-flash-lite"
+    assert answer.retry.reason == "The model stopped early: max_tokens."
+    assert clients["gemini-4-carbon"].asked == "How many flights were cancelled?"
+    assert answer.usage == Usage(200, 0, 0, 20)
+    assert answer.cost_usd == pytest.approx(
+        0.25 + (100 * 0.25 + 10 * 1.50) / 1e6 + (100 * 4.00 + 10 * 20.00) / 1e6
+    )
+
+
+def test_a_query_that_fails_at_the_end_is_tried_again():
+    bad = final(sql="select no_such_column from flights")
+    answer, _ = tried("standard", {"gemini-helium": [bad], "gemini-4-carbon": [final()]})
+    assert answer.status == "answered" and answer.retry.model == "gemini-helium"
+
+
+def test_the_retry_starts_the_question_over():
+    answer, clients = tried(
+        "light",
+        {"gemini-3.5-flash-lite": [call(COUNT)] * MAX_TURNS + [call(COUNT)],
+         "gemini-4-carbon": [final()]},
+    )
+    assert answer.retry.reason == f"No answer after {MAX_TURNS} rounds of tools."
+    assert answer.status == "answered" and clients["gemini-4-carbon"].results == []
+
+
+def test_the_hardest_model_is_tried_only_once():
+    answer, clients = tried("hardest", {"gemini-4-carbon": [BROKEN]})
+    assert answer.status == "failed" and answer.retry is None
+
+
+@pytest.mark.parametrize("status", ["needs_clarification", "cannot_answer"])
+def test_a_real_reply_is_not_retried(status):
+    answer, clients = tried("simple", {"gemini-3.1-flash-lite": [final(status, None)]})
+    assert answer.status == status and answer.retry is None
+    assert not hasattr(clients["gemini-4-carbon"], "asked")
+
+
+def test_a_model_the_user_chose_is_not_swapped():
+    answer, clients = tried("simple", {"gemini-helium": [BROKEN]}, choice="gemini-helium")
+    assert answer.status == "failed" and answer.retry is None
+    assert not hasattr(clients["gemini-4-carbon"], "asked")
