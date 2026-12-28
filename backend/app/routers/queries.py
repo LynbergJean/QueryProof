@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from pymongo.asynchronous.database import AsyncDatabase
+from queryproof.routing import AUTO, TIERS
 from queryproof.screening import Screening
 
 from app.core.agents import AgentMaker, get_agent_maker
@@ -16,7 +17,7 @@ from app.dependencies import (
     check_query_limit,
 )
 from app.models.audit import AuditAction, AuditEvent
-from app.models.queries import QueryAnswer, QueryTable
+from app.models.queries import ModelOption, QueryAnswer, QueryRequest, QueryTable
 from app.repositories import audit, permissions
 
 router = APIRouter(prefix="/queries", tags=["queries"])
@@ -29,8 +30,11 @@ async def record_query(
     question: str,
     outcome: str,
     screening: Screening | None = None,
+    model: str | None = None,
 ) -> None:
     detail = {"question": question, "status": outcome}
+    if model is not None:
+        detail["model"] = model
     if screening is not None:
         detail |= {
             "screen_decision": screening.decision,
@@ -45,6 +49,22 @@ async def record_query(
     )
 
 
+LABELS = {
+    "easy": "Fast and cheap, for simple questions",
+    "medium": "Standard, for most questions",
+    "hard": "Most capable, for hard questions",
+}
+
+
+@router.get("/models", response_model=list[ModelOption])
+async def models(user: CurrentUser):
+    choices = [ModelOption(id=AUTO, level=None, label="Auto: picks a model for each question")]
+    choices += [
+        ModelOption(id=model, level=level, label=LABELS[level]) for level, model in TIERS.items()
+    ]
+    return choices
+
+
 @router.post(
     "",
     response_model=QueryAnswer,
@@ -52,6 +72,7 @@ async def record_query(
 )
 async def ask(
     question: CheckedQuestion,
+    query: QueryRequest,
     user: CurrentUser,
     request: Request,
     db: Annotated[AsyncDatabase, Depends(get_db)],
@@ -65,13 +86,14 @@ async def ask(
     agent = agents.for_tables(tables)
     ip = request.client.host if request.client else None
     try:
-        answer = await run_in_threadpool(agent.ask, question)
+        answer = await run_in_threadpool(agent.ask, question, query.model)
     except Exception:
         await record_query(db, user.id, ip, question, "error")
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY, "The AI service didn't answer. Try again later."
         )
-    await record_query(db, user.id, ip, question, answer.status, answer.screening)
+    used = answer.model if answer.status != "blocked" else None
+    await record_query(db, user.id, ip, question, answer.status, answer.screening, used)
     restriction = await moderation.apply_rules(
         db, user.id, ip, answer.screening, datetime.now(UTC)
     )
@@ -90,4 +112,6 @@ async def ask(
         sql=answer.sql if answer.status == "answered" else None,
         table=table,
         seconds=round(answer.seconds, 1),
+        model=used,
+        level=answer.routing.difficulty if answer.routing else None,
     )
