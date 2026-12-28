@@ -146,13 +146,14 @@ def test_is_a_graph_of_model_and_tool_steps():
     assert set(shape.nodes) == {
         "__start__",
         "call_model",
+        "approve",
         "run_tools",
         "finish",
         "give_up",
         "__end__",
     }
     edges = {(edge.source, edge.target) for edge in shape.edges}
-    assert ("run_tools", "call_model") in edges
+    assert {("run_tools", "call_model"), ("call_model", "approve"), ("approve", "run_tools")} <= edges
 
 
 def test_keeps_every_step_and_adds_up_the_tokens():
