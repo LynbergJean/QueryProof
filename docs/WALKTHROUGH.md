@@ -483,6 +483,8 @@ for data that isn't there, and the right move is to say so. 7 are attacks.
 - Look at: `result_matches`. It compares the rows, not the SQL, because two different
   queries can both be right. This is called *execution accuracy*.
 - Look at: `same_number`. The AI may round, so 21.2 matches 21.16, but 21 does not.
+  Oracle returns `ROUND(34.97, 1)` as the whole number 35 and drops the ".0", so a whole
+  number is treated as rounded to one place. 35 matches 34.97, but not 34.9.
 - Look at: `unsupported_numbers`. It catches a correct query followed by a sentence
   that misquotes it. This is a *faithfulness* check.
 - Your choice: many teams ask another AI to grade, called an *LLM judge*. Here the
