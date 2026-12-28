@@ -1261,6 +1261,19 @@ the plain label from `GET /queries/models`.
 **`frontend/src/Restricted.tsx`** is the ban banner. It says why and until when, shows an
 admin's reply to an appeal, and has the Appeal button and form.
 
+**`frontend/src/AdminPage.tsx`** is for admins, with three tabs and a count of what's
+waiting in each.
+- Look at: `AppealCard`. An appeal with the reason for the restriction and the user's
+  message. The admin writes a reply the user will see, then accepts (which lifts the
+  restriction) or rejects.
+- Look at: `IssueCard`. A failed, edited or sent-back query: the question, the AI's SQL
+  and the user's if they changed it, the error and the user's note. The admin keeps it
+  as an eval, uses it as an example, or ignores it. Nothing becomes an eval without this.
+- Look at: the map feedback tab. What users said looks wrong on the map, newest first.
+- Look at: `user?.is_admin` in `App.tsx` and `Sidebar.tsx`. Only admins see the link or
+  the page. The API refuses everyone else anyway (`403`), so hiding it is for tidiness,
+  not safety.
+
 **`frontend/src/icons.tsx`** holds the small line icons and QueryProof's own logo.
 
 **`frontend/src/chat.css`** styles the app like ChatGPT: a light grey sidebar, a centred

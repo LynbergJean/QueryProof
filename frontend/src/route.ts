@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
 
-export type Route = { page: 'chat'; id: string | null } | { page: 'map' }
+export type Route =
+  | { page: 'chat'; id: string | null }
+  | { page: 'map' }
+  | { page: 'admin' }
 
 export function readRoute(hash: string): Route {
   const [page, id] = hash.replace(/^#\/?/, '').split('/')
   if (page === 'map') return { page: 'map' }
+  if (page === 'admin') return { page: 'admin' }
   return { page: 'chat', id: page === 'chat' && id ? id : null }
 }
 

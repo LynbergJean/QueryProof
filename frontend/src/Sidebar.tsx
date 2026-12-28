@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { deleteSession, renameSession } from './api'
-import { DotsIcon, Logo, MapIcon, NewChatIcon, SidebarIcon, SignOutIcon } from './icons'
+import { DotsIcon, Logo, MapIcon, NewChatIcon, ShieldIcon, SidebarIcon, SignOutIcon } from './icons'
 import { groupByDate } from './dates'
 import { go, type Route } from './route'
 import type { SessionListItem, User } from './types'
@@ -54,6 +54,14 @@ export function Sidebar(props: Props) {
       >
         <MapIcon /> Database map
       </button>
+      {user?.is_admin && (
+        <button
+          className={`nav-item ${route.page === 'admin' ? 'active' : ''}`}
+          onClick={() => go({ page: 'admin' })}
+        >
+          <ShieldIcon /> Admin
+        </button>
+      )}
       <div className="chat-list">
         {chats.length === 0 && <p className="sidebar-empty">Your chats will show here.</p>}
         {groupByDate(chats).map(([label, items]) => (
