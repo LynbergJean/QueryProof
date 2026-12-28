@@ -1,8 +1,9 @@
-"""Talk to Gemini or Claude in the same way.
+"""Talk to Gemini or Claude in the same way, through LangChain.
 
-The agent should not care which company made the model. Each company's API has its
-own names for the same ideas, so one small class per company translates them into
-the plain Reply below. Adding a third company means adding one more class.
+The agent should not care which company made the model. LangChain gives both the
+same messages (SystemMessage, HumanMessage, AIMessage, ToolMessage), and one class
+below turns its replies into the plain Reply the agent reads. Adding a third company
+means adding one more branch to chat_model.
 """
 
 import json
@@ -12,9 +13,10 @@ import time
 from dataclasses import dataclass, field
 from typing import Protocol
 
-import anthropic
-from google import genai
-from google.genai import types as gemini_types
+from langchain_anthropic import ChatAnthropic
+from langchain_core.exceptions import ModelRateLimitError
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_google_genai import ChatGoogleGenerativeAI
 
 MAX_OUTPUT_TOKENS = 16_000
 REQUEST_TIMEOUT_SECONDS = 300
@@ -101,138 +103,130 @@ def _read_final(text: str | None, usage: Usage) -> Reply:
     return Reply(stopped="the final answer was not in the agreed format", usage=usage)
 
 
-class ClaudeConversation:
-    def __init__(self, client, model, system, tools, schema, effort, pacer):
-        self._client, self._pacer, self._messages, self.waited = client, pacer, [], 0.0
-        self._settings = {
-            "model": model,
-            "max_tokens": MAX_OUTPUT_TOKENS,
-            "system": system,
-            "tools": [
-                {"name": t["name"], "description": t["description"], "strict": True,
-                 "input_schema": t["parameters"]}
-                for t in tools
-            ],
-            "cache_control": {"type": "ephemeral"},
-            "output_config": {
-                "effort": effort, "format": {"type": "json_schema", "schema": schema}
-            },
-        }
+class LangChainConversation:
+    """One conversation with a model: the whole history is sent each time."""
+
+    def __init__(self, chat, system: str, pacer: Pacer):
+        self._chat, self._pacer, self.waited = chat, pacer, 0.0
+        self._messages: list = [SystemMessage(system)]
 
     def ask(self, text: str) -> Reply:
-        return self._send(text)
+        return self._send([HumanMessage(text)])
 
     def answer_tools(self, results: list[ToolResult]) -> Reply:
-        return self._send([
-            {"type": "tool_result", "tool_use_id": r.call.id, "content": r.output,
-             "is_error": not r.ok}
-            for r in results
-        ])
-
-    def _send(self, content) -> Reply:
-        self._messages.append({"role": "user", "content": content})
-        self.waited += self._pacer.wait()
-        try:
-            response = self._client.messages.create(messages=self._messages, **self._settings)
-        except anthropic.RateLimitError as error:
-            raise LimitReached(str(error)) from error
-        self._messages.append({"role": "assistant", "content": response.content})
-        usage = Usage(
-            fresh_input=response.usage.input_tokens,
-            cached_input=response.usage.cache_read_input_tokens or 0,
-            cache_write=response.usage.cache_creation_input_tokens or 0,
-            output=response.usage.output_tokens,
+        return self._send(
+            [
+                ToolMessage(
+                    r.output,
+                    tool_call_id=r.call.id,
+                    name=r.call.name,
+                    status="success" if r.ok else "error",
+                )
+                for r in results
+            ]
         )
-        if response.stop_reason == "tool_use":
-            calls = [ToolCall(b.id, b.name, b.input) for b in response.content if b.type == "tool_use"]
-            return Reply(calls=calls, usage=usage)
-        if response.stop_reason == "end_turn":
-            texts = [block.text for block in response.content if block.type == "text"]
-            return _read_final(texts[-1] if texts else None, usage)
-        return Reply(stopped=response.stop_reason, usage=usage)
 
-
-class GeminiConversation:
-    def __init__(self, client, model, system, tools, schema, effort, pacer):
-        self._client, self._pacer, self._history, self.waited = client, pacer, [], 0.0
-        self._settings = {
-            "model": model,
-            "system_instruction": system,
-            "tools": [{"type": "function", **tool} for tool in tools],
-            "response_format": {"type": "text", "mime_type": "application/json", "schema": schema},
-            "generation_config": {
-                "max_output_tokens": MAX_OUTPUT_TOKENS, "thinking_level": effort
-            },
-            "store": False,
-        }
-
-    def ask(self, text: str) -> Reply:
-        return self._send([{"type": "user_input", "content": [{"type": "text", "text": text}]}])
-
-    def answer_tools(self, results: list[ToolResult]) -> Reply:
-        return self._send([
-            {"type": "function_result", "name": r.call.name, "call_id": r.call.id,
-             "result": [{"type": "text", "text": r.output}], "is_error": not r.ok}
-            for r in results
-        ])
-
-    def _send(self, steps: list[dict]) -> Reply:
-        self._history += steps
+    def _send(self, messages: list) -> Reply:
+        self._messages += messages
         self.waited += self._pacer.wait()
         try:
-            response = self._client.interactions.create(input=self._history, **self._settings)
-        except Exception as error:
-            if getattr(error, "status_code", None) == 429:
-                raise LimitReached(str(error)) from error
-            raise
-        self._history += [step.model_dump() for step in response.steps or []]
-        usage = self._usage(response.usage)
-        calls = [
-            ToolCall(step.id, step.name, step.arguments)
-            for step in response.steps or []
-            if step.type == "function_call"
-        ]
-        if response.status == "requires_action" and calls:
+            response: AIMessage = self._chat.invoke(self._messages)
+        except ModelRateLimitError as error:
+            raise LimitReached(str(error)) from error
+        self._messages.append(response)
+        usage = to_usage(response.usage_metadata)
+        if response.tool_calls:
+            calls = [ToolCall(c["id"], c["name"], c["args"]) for c in response.tool_calls]
             return Reply(calls=calls, usage=usage)
-        if response.status == "completed":
-            return _read_final(response.output_text, usage)
-        return Reply(stopped=response.status, usage=usage)
+        meta = response.response_metadata
+        stopped = meta.get("stop_reason") or meta.get("status") or meta.get("finish_reason")
+        if stopped in ("end_turn", "completed", "STOP"):
+            return _read_final(response.text, usage)
+        return Reply(stopped=stopped or "no reason given", usage=usage)
 
-    @staticmethod
-    def _usage(usage) -> Usage:
-        if usage is None:
-            return Usage()
-        read, cached = usage.total_input_tokens or 0, usage.total_cached_tokens or 0
-        return Usage(read - cached, cached, 0, (usage.total_tokens or 0) - read)
+
+def to_usage(metadata: dict | None) -> Usage:
+    """LangChain counts all input together, so take the cached part out."""
+    if not metadata:
+        return Usage()
+    details = metadata.get("input_token_details") or {}
+    cached, written = details.get("cache_read") or 0, details.get("cache_creation") or 0
+    return Usage(
+        fresh_input=metadata["input_tokens"] - cached - written,
+        cached_input=cached,
+        cache_write=written,
+        output=metadata["output_tokens"],
+    )
 
 
 def is_gemini(model: str) -> bool:
     return model.startswith("gemini-")
 
 
-class ModelClient:
-    """Opens conversations with one model."""
+def chat_model(model: str, schema: dict, effort: str, settings: dict):
+    """The LangChain model, set up to reply in the answer's JSON format."""
+    if is_gemini(model):
+        return ChatGoogleGenerativeAI(
+            **{
+                "model": model,
+                "use_interactions_api": True,
+                "store": False,
+                "thinking_level": effort,
+                "temperature": None,
+                "max_output_tokens": MAX_OUTPUT_TOKENS,
+                "response_mime_type": "application/json",
+                "response_schema": schema,
+                "timeout": REQUEST_TIMEOUT_SECONDS,
+                "max_retries": 8,
+                **settings,
+            }
+        )
+    return ChatAnthropic(
+        **{
+            "model": model,
+            "max_tokens": MAX_OUTPUT_TOKENS,
+            "default_request_timeout": REQUEST_TIMEOUT_SECONDS,
+            "max_retries": 7,
+            "output_config": {
+                "effort": effort,
+                "format": {"type": "json_schema", "schema": schema},
+            },
+            "model_kwargs": {"cache_control": {"type": "ephemeral"}},
+            **settings,
+        }
+    )
 
-    def __init__(self, model: str, requests_per_minute: float | None = None, client=None):
+
+class ModelClient:
+    """Opens conversations with one model.
+
+    settings go straight to the LangChain model, such as a test server's base_url.
+    """
+
+    def __init__(
+        self, model: str, requests_per_minute: float | None = None, settings: dict | None = None
+    ):
+        key = "GEMINI_API_KEY" if is_gemini(model) else "ANTHROPIC_API_KEY"
+        if not os.environ.get(key) and not (settings or {}).get("api_key"):
+            raise SystemExit(f"{model} needs {key}. Add it to .env.")
         self.model = model
         self._pacer = Pacer(requests_per_minute)
-        self._client = client or self._connect(model)
-
-    @staticmethod
-    def _connect(model: str):
-        key = "GEMINI_API_KEY" if is_gemini(model) else "ANTHROPIC_API_KEY"
-        if not os.environ.get(key):
-            raise SystemExit(f"{model} needs {key}. Add it to .env.")
-        if is_gemini(model):
-            retry = gemini_types.HttpRetryOptions(attempts=8)
-            return genai.Client(
-                api_key=os.environ[key],
-                http_options=gemini_types.HttpOptions(
-                    retry_options=retry, timeout=REQUEST_TIMEOUT_SECONDS * 1000
-                ),
-            )
-        return anthropic.Anthropic(max_retries=7, timeout=REQUEST_TIMEOUT_SECONDS)
+        self._settings = settings or {}
 
     def start(self, system: str, tools: list[dict], schema: dict, effort: str) -> Conversation:
-        kind = GeminiConversation if is_gemini(self.model) else ClaudeConversation
-        return kind(self._client, self.model, system, tools, schema, effort, self._pacer)
+        chat = chat_model(self.model, schema, effort, self._settings)
+        if is_gemini(self.model):
+            chat = chat.bind_tools([{"type": "function", "function": tool} for tool in tools])
+        else:
+            chat = chat.bind_tools(
+                [
+                    {
+                        "name": t["name"],
+                        "description": t["description"],
+                        "strict": True,
+                        "input_schema": t["parameters"],
+                    }
+                    for t in tools
+                ]
+            )
+        return LangChainConversation(chat, system, self._pacer)
