@@ -145,6 +145,9 @@ missing. Oracle is not in this file:
 - Look at: `QUERY_MIN_GAP_SECONDS`. The shortest time allowed between two questions from
   one user: 2 seconds. No person reads an answer and types a new question that fast, so
   it's a sign of a script.
+- Look at: `PAUSE_MINUTES`, `BAN_AFTER_BLOCKS` and `BAN_WINDOW_HOURS`. The rules for
+  pauses and bans: a `timeout` from the safety check pauses the account for 15 minutes,
+  and 3 blocked messages within 24 hours ban it.
 - Look at: `ROOT`. `parents[3]` climbs from `core` to `app` to `backend` to the project
   folder, where `.env` lives. If this file moves, the number has to change with it.
 
@@ -196,10 +199,18 @@ for each job, so a password or its hash can't end up in an API response by mista
 in the `audit_logs` collection. Each entry says what happened, who did it, from which IP
 address, and when.
 - Look at: `AuditAction`. It lists every action that can be logged: `register`, `login`,
-  `login_failed`, `tables_changed`, `query`, `rate_limited` and `input_rejected`. Add a name here for each
-  new action.
+  `login_failed`, `tables_changed`, `query`, `rate_limited`, `input_rejected`,
+  `user_paused`, `user_banned` and `user_unbanned`. Add a name here for each new action.
 - Look at: `user_id`. It can be empty, for a failed sign-in with an email that has no
   account. `detail` then keeps the email that was tried. It never keeps a password.
+
+**`backend/app/models/restrictions.py`** describes a pause or a ban on an account.
+- Look at: `kind`. A `pause` has an `until` time and ends by itself. A `ban` has none and
+  lasts until an admin lifts it.
+- Look at: `by`. `rule` when the rules made it, or the admin's id when an admin did.
+- Look at: `lifted_at`. Lifting a restriction sets this instead of deleting it, so the
+  history stays. Appeals will need it.
+- `BanRequest` is what an admin sends to ban someone: a reason, which the user sees.
 
 **`backend/app/models/queries.py`** describes a question and its answer.
 - `QueryRequest` is what a user sends: one question, up to 500 characters.
@@ -274,6 +285,16 @@ collection, like a `UserRepository` in Spring.
   see no tables until an admin gives it some.
 - Look at: `set_tables`. `upsert=True` makes the document the first time and replaces the
   list after that, so a user never has two lists.
+
+**`backend/app/repositories/restrictions.py`** reads and writes the `restrictions`
+collection.
+- Look at: `active_for`. A restriction is in force if it hasn't been lifted and is a ban,
+  or a pause whose `until` hasn't passed. A ban is returned first, because it's the
+  stronger of the two.
+- Look at: `lift`. It lifts every ban and every pause still in force, and returns how many.
+- Look at: `blocks_since`. It counts the user's blocked questions in the audit log.
+  `screen_failed` must be `false`: a block caused by the check itself failing is our
+  fault, not the user's, so it never counts toward a ban.
 
 **`backend/app/repositories/query_turns.py`** counts each user's questions, for the rate
 limit. Every question adds one document to `query_turns`.
@@ -353,6 +374,19 @@ filter, but for that one route.
 - Look at: `checked_question`. It runs the input checks. A refused question gets `422`
   with the reason and is logged as `input_rejected`. Otherwise the route gets the cleaned
   question. `CheckedQuestion` is the type and the dependency in one name, like `CurrentUser`.
+- Look at: `check_not_restricted`. A paused or banned user gets `403` with the reason,
+  before the rate limit or anything else runs. A pause also sends `Retry-After`. A
+  restricted user can still sign in and see their activity, so they can appeal later.
+
+**`backend/app/core/moderation.py`** holds the rules for pausing and banning.
+- Look at: `apply_rules`. It runs after a question is logged. If the safety check blocked
+  it, it counts the user's blocks in the last `BAN_WINDOW_HOURS`. Reaching
+  `BAN_AFTER_BLOCKS` bans the account. Otherwise a `timeout` pauses it for
+  `PAUSE_MINUTES`. A failed check never pauses or bans anyone.
+- Look at: why the AI doesn't ban. The safety check sees one message, with no history,
+  and a cheap model is sometimes wrong. A ban needs several blocks, counted by plain code.
+- Look at: `refusal`. The message a restricted user sees, and for a pause, how many
+  seconds are left.
 
 **`backend/app/core/agents.py`** connects the backend to the agent in `queryproof/`.
 - Look at: `AgentMaker`. It holds the parts that are slow to make or must be shared: the
@@ -373,6 +407,9 @@ question and gets an answer.
   anything else in the route, so a user who asks too fast never reaches the AI.
 - Look at: `question: CheckedQuestion`. The route only ever sees a question that passed
   the input checks, already cleaned.
+- Look at: `check_not_restricted` in `dependencies`. It runs first, before the rate limit.
+- Look at: `apply_rules`. After a blocked question is logged, the rules may pause or ban
+  the account, and the answer tells the user.
 - Look at: `agents.for_tables(tables)`. The AI can write any SQL, but the database copy it
   gets refuses every table the user wasn't given. A refusal goes back to the AI as an
   error, the same as a typo, so it can try again or say it can't answer.
@@ -399,6 +436,12 @@ question and gets an answer.
 - Look at: `TABLES_CHANGED`. Each change is saved with the admin's id, whose tables they
   were, and the new list, so later you can see who gave whom access.
 - No admin endpoint makes someone an admin. For now that's done in the database.
+- Look at: `POST /admin/users/{user_id}/ban`. Bans a user with a reason the user will
+  see. An admin can't ban themselves.
+- Look at: `DELETE /admin/users/{user_id}/ban`. Lifts every ban and every pause still in
+  force. `404` if there's nothing to lift.
+- Look at: `GET /admin/users/{user_id}/restrictions`. Every pause and ban, newest first,
+  lifted ones included.
 
 **`tests/backend/`** checks the backend against the MongoDB from `docker compose`.
 `pyproject.toml` adds `backend` to `pythonpath`, so tests can import `app`, and adds the
@@ -445,6 +488,9 @@ fake database that uses the real guard, so it needs no API key and no Oracle.
 - Look at: the input-check tests. A question with a hidden zero-width space gets `422`,
   never reaches the AI and is logged with the character written out. Full-width letters
   reach the AI as plain ones. A second question within 2 seconds gets `429`.
+- Look at: the pause and ban tests. A `timeout` pauses the account and the next question
+  gets `403` with `Retry-After`. `BAN_AFTER_BLOCKS` blocks ban it. Blocks from a failed
+  check never count. A pause whose time has passed lets the user in.
 
 **`tests/backend/test_input_checks.py`** tests the input checks by themselves, with no web
 server or database. Each trick (invisible characters, direction changes, control
@@ -455,7 +501,9 @@ accepted, including ones on two lines or in Spanish.
 
 **`tests/backend/test_admin.py`** checks the table permissions: a new user has none,
 names are cleaned, setting again replaces the list, unknown or blank names are refused,
-an unknown user is `404`, a regular user gets `403`, and no token gets `401`.
+an unknown user is `404`, a regular user gets `403`, and no token gets `401`. It also
+checks bans by an admin: the user can't ask questions but can still sign in, lifting it
+works once, the history keeps it, only admins can ban, and an admin can't ban themselves.
 
 **`backend/app/main.py`** builds the app. `lifespan` opens the MongoDB client and makes
 the indexes when the app starts, and closes the client when it stops. `include_router`
