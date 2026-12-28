@@ -57,8 +57,7 @@ uv run pytest
 
 To ask questions, get a [Gemini API key](https://aistudio.google.com/apikey) and set
 `GEMINI_API_KEY` in `.env`. Gemini has a free tier, and Google may use what you send on it
-to improve its products. Claude models work too, with a paid `ANTHROPIC_API_KEY` and
-`--model claude-opus-5-6`.
+to improve its products.
 
 ```sh
 uv run queryproof "Which airline cancelled the most flights?"

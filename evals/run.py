@@ -5,8 +5,8 @@
     python -m evals.run --mode search --split test --repeat 3
     python -m evals.run --scope core                    # only the first five tables
 
-This calls a model API. Claude costs money. Gemini is free up to a daily limit, and
-its costs are shown at the paid price so that models can be compared. --max-cost stops
+This calls the Gemini API. Costs are shown at the paid price, even on the free tier,
+so that models can be compared. --max-cost stops
 the run once that much is spent. A run that stops early carries on where it left off.
 
 Each finished run is saved in evals/runs/ with its settings, so every score can be

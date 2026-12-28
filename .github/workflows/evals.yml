@@ -45,7 +45,6 @@ jobs:
     env:
       PYTHONUNBUFFERED: "1"
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       MODE: ${{ matrix.mode }}
       MODEL: ${{ matrix.model }}
       SPLIT: ${{ inputs.split || 'dev' }}
@@ -56,9 +55,8 @@ jobs:
     steps:
       - name: Check that the API key is set
         run: |
-          case "$MODEL" in gemini-*) name=GEMINI_API_KEY ;; *) name=ANTHROPIC_API_KEY ;; esac
-          if [ -z "${!name}" ]; then
-            echo "::error::Add $name under Settings, Secrets and variables, Actions."
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::Add GEMINI_API_KEY under Settings, Secrets and variables, Actions."
             exit 1
           fi
       - uses: actions/checkout@v7

@@ -111,7 +111,7 @@ saved in `data/seed/`. You don't need to run it either.
 - `ORACLE_SYSTEM_PASSWORD` is for the admin account.
 - `QP_OWNER_PASSWORD` is for the account that owns the tables. Only the load scripts use it.
 - `QP_READER_PASSWORD` is for the account the AI uses.
-- `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` pays for the model. You need only one.
+- `GEMINI_API_KEY` pays for the model.
 - `APP_NAME`, `MONGO_DB_URL`, `MONGO_MAIN_DB_NAME` and `MONGO_TEST_DB_NAME` are for the
   web app and its MongoDB database of users.
 - `JWT_SECRET_KEY` signs the sign-in tokens. Anyone who knows it can make a token for any
@@ -438,18 +438,29 @@ a tool, gets the result, and decides what to do next.
   are still called through `models.py`, not LangChain, so any change in the score comes
   from the graph alone.
 
-**`queryproof/models.py`** lets the agent use Gemini or Claude. Each company's API names
-things differently, so one small class per company translates them into the same `Reply`.
+**`queryproof/models.py`** lets the agent use Gemini through *LangChain*, a
+library that gives every company's model the same messages: `SystemMessage`,
+`HumanMessage`, `AIMessage` (the model's reply) and `ToolMessage` (a tool's result).
+`LangChainConversation` turns LangChain's reply into the plain `Reply` the agent reads.
 This is called the *adapter pattern*.
 - Look at: `Reply`. It is everything the agent knows about a model, so `agent.py` never
   mentions a company.
 - Look at: how each reply is sent back whole. Models return their *reasoning* in a sealed
   form, and it only works if it goes back unchanged.
 - Look at: `store=False`. It asks Google not to keep the conversation on its servers.
+- Look at: `chat_model`. It sets each model up the same way the old hand-written code
+  did. `use_interactions_api=True` keeps Gemini on the same API. `"temperature": None`
+  matters: LangChain sends 0.7 by default, the old code sent nothing, and Google advises
+  against lowering it on newer Gemini models. The tests in `tests/test_models.py` check
+  the exact requests sent, so a LangChain update can't change them quietly.
+- Look at: `ModelRateLimitError`. LangChain raises it when the account
+  is out of requests, and it becomes `LimitReached` so an eval run can stop and carry on later.
+- Look at: `to_usage`. LangChain counts all input tokens together, so the cached ones
+  are taken out to price them correctly.
 - Look at: `Pacer`. Free accounts allow only so many requests a minute, called a *rate
   limit*, so it spaces them out.
-- Look at: `REQUEST_TIMEOUT_SECONDS`. Neither company's client gives up on its own if a
-  request hangs, and Google's waits forever by default. After 5 minutes the request is
+- Look at: `REQUEST_TIMEOUT_SECONDS`. By default, Google's client waits forever if a
+  request hangs. After 5 minutes the request is
   dropped and tried again. It isn't shorter because a long answer with thinking turned on
   can take more than 2 minutes, and cutting it off would mean paying for it twice. A test in
   `tests/test_models.py` checks that both clients have the limit.
@@ -459,8 +470,7 @@ This is called the *adapter pattern*.
 **`queryproof/pricing.py`** turns *tokens* (the word pieces a model reads and writes)
 into dollars. The four numbers are dollars per million tokens: input, input reused from the
 cache, saving to the cache, and output. They come from Google's
-[price page](https://aistudio.google.com/docs/pricing) on December 23, 2026 and
-[Anthropic's](https://platform.claude.com/docs/en/about-claude/pricing) on December 10, 2026.
+[price page](https://aistudio.google.com/docs/pricing) on December 23, 2026.
 Prices change, so check them before you quote a cost.
 
 **`queryproof/cli.py`** lets you ask a question from the terminal.

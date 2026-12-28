@@ -9,10 +9,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-import anthropic
 import pytest
-from google import genai
-from google.genai import types
 
 from queryproof.agent import ANSWER_SCHEMA, RUN_SQL
 from queryproof.models import (
@@ -23,6 +20,7 @@ from queryproof.models import (
     ToolCall,
     ToolResult,
     Usage,
+    chat_model,
 )
 
 FINAL = {"status": "answered", "answer": "42.", "sql": "select 1"}
@@ -41,21 +39,6 @@ GEMINI_FINAL = {
     "steps": [{"type": "model_output", "content": [{"type": "text", "text": json.dumps(FINAL)}]}],
     "usage": {"total_input_tokens": 200, "total_output_tokens": 20, "total_tokens": 220},
 }
-CLAUDE_CALL = {
-    "id": "m1", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
-    "stop_reason": "tool_use", "stop_sequence": None,
-    "content": [
-        {"type": "thinking", "thinking": "", "signature": "sig"},
-        {"type": "tool_use", "id": "c1", "name": "run_sql", "input": {"query": "q"}},
-    ],
-    "usage": {"input_tokens": 60, "cache_read_input_tokens": 40,
-              "cache_creation_input_tokens": 0, "output_tokens": 15},
-}
-CLAUDE_FINAL = CLAUDE_CALL | {
-    "stop_reason": "end_turn", "content": [{"type": "text", "text": json.dumps(FINAL)}],
-}
-
-
 class FakeAPI:
     def __init__(self):
         self.replies, self.requests = [], []
@@ -80,13 +63,8 @@ class FakeAPI:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}"
 
-    def client(self, model):
-        if model.startswith("gemini"):
-            options = types.HttpOptions(
-                base_url=self.url, retry_options=types.HttpRetryOptions(attempts=1)
-            )
-            return genai.Client(api_key="test", http_options=options)
-        return anthropic.Anthropic(api_key="test", base_url=self.url, max_retries=0)
+    def settings(self, model):
+        return {"api_key": "test", "base_url": self.url, "max_retries": 0}
 
 
 @pytest.fixture
@@ -98,21 +76,14 @@ def api(monkeypatch):
 
 
 def start(api, model):
-    return ModelClient(model, client=api.client(model)).start(
+    return ModelClient(model, settings=api.settings(model)).start(
         "the rules", [RUN_SQL], ANSWER_SCHEMA, "medium"
     )
 
 
-@pytest.mark.parametrize(
-    ("model", "first", "second"),
-    [
-        ("gemini-helium", GEMINI_CALL, GEMINI_FINAL),
-        ("claude-opus-5-6", CLAUDE_CALL, CLAUDE_FINAL),
-    ],
-)
-def test_tool_call_then_answer(api, model, first, second):
-    api.replies = [(200, first), (200, second)]
-    conversation = start(api, model)
+def test_tool_call_then_answer(api):
+    api.replies = [(200, GEMINI_CALL), (200, GEMINI_FINAL)]
+    conversation = start(api, "gemini-helium")
     reply = conversation.ask("How many?")
     assert reply.calls == [ToolCall("c1", "run_sql", {"query": "q"})]
     assert reply.usage == Usage(fresh_input=60, cached_input=40, output=15)
@@ -129,6 +100,7 @@ def test_gemini_requests(api):
     assert first["store"] is False and first["system_instruction"] == "the rules"
     assert first["tools"][0]["name"] == "run_sql"
     assert first["response_format"]["schema"] == ANSWER_SCHEMA
+    assert first["generation_config"] == {"max_output_tokens": 16000, "thinking_level": "medium"}
     assert [step["type"] for step in second["input"]] == [
         "user_input", "thought", "function_call", "function_result"
     ]
@@ -136,22 +108,15 @@ def test_gemini_requests(api):
     assert second["input"][3]["is_error"] is True and second["input"][3]["call_id"] == "c1"
 
 
-def test_claude_requests(api):
-    api.replies = [(200, CLAUDE_CALL), (200, CLAUDE_FINAL)]
-    conversation = start(api, "claude-opus-5-6")
-    reply = conversation.ask("How many?")
-    conversation.answer_tools([ToolResult(reply.calls[0], "ORA-1", False)])
-    messages = api.requests[1]["messages"]
-    assert [message["role"] for message in messages] == ["user", "assistant", "user"]
-    assert messages[1]["content"][0]["signature"] == "sig"
-    assert messages[2]["content"][0]["is_error"] is True
-
-
-@pytest.mark.parametrize("model", ["gemini-helium", "claude-opus-5-6"])
-def test_request_limit_is_recognised(api, model):
+def test_request_limit_is_recognised(api):
     api.replies = [(429, {"error": {"code": 429, "message": "quota", "status": "x"}})]
     with pytest.raises(LimitReached):
-        start(api, model).ask("How many?")
+        start(api, "gemini-helium").ask("How many?")
+
+
+def test_only_gemini_is_set_up():
+    with pytest.raises(SystemExit, match="Only Gemini"):
+        ModelClient("claude-opus-5-6")
 
 
 def test_unreadable_answer_stops_early(api):
@@ -168,13 +133,9 @@ def test_missing_key_is_explained(monkeypatch):
         ModelClient("gemini-helium")
 
 
-def test_requests_give_up_instead_of_hanging(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-    gemini = ModelClient("gemini-helium")._client
-    claude = ModelClient("claude-opus-5-5")._client
-    assert gemini._api_client._http_options.timeout == REQUEST_TIMEOUT_SECONDS * 1000
-    assert claude.timeout == REQUEST_TIMEOUT_SECONDS
+def test_requests_give_up_instead_of_hanging():
+    gemini = chat_model("gemini-helium", ANSWER_SCHEMA, "low", {"api_key": "test"})
+    assert gemini.timeout == REQUEST_TIMEOUT_SECONDS
 
 
 def test_pacer_spaces_requests():
