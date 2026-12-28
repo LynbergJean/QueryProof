@@ -251,6 +251,7 @@ class State(TypedDict, total=False):
     checks: list[Screening]
     topics: list[str]
     prompt: str
+    context: str | None
     reply: Reply
     outputs: list[ToolResult] | None
     tool_rounds: int
@@ -337,9 +338,18 @@ class Agent:
                 graph.add_conditional_edges(step, self._after_answer, ["retry", END])
         return graph.compile(checkpointer=self.checkpointer)
 
-    def ask(self, question: str, choice: str = AUTO, auto_run: bool = True) -> Answer:
+    def ask(
+        self,
+        question: str,
+        choice: str = AUTO,
+        auto_run: bool = True,
+        context: str | None = None,
+    ) -> Answer:
         """Answer a question. With auto_run off, the answer may come back with status
-        needs_approval and the queries in pending: pass decisions to resume."""
+        needs_approval and the queries in pending: pass decisions to resume.
+
+        context is what came before in the same chat (see sessions.py). It goes in the
+        user's message, ahead of the question, never into the system prompt."""
         if choice != AUTO and (self.router is None or choice not in self.router.clients):
             raise ValueError(f"{choice} isn't a model this agent can use.")
         if not auto_run and self.checkpointer is None:
@@ -367,6 +377,7 @@ class Agent:
             "checks": [],
             "topics": topics,
             "prompt": question,
+            "context": context,
             "outputs": None,
             "tool_rounds": 0,
             "usage": Usage(),
@@ -472,7 +483,7 @@ class Agent:
         if history:
             reply = conversation.answer_tools(state["outputs"])
         else:
-            reply = conversation.ask(state["prompt"])
+            reply = conversation.ask(_with_context(state["prompt"], state.get("context")))
         return {
             "messages": conversation.messages,
             "waited": state["waited"] + conversation.waited,
@@ -605,3 +616,10 @@ def _queries(calls: list[ToolCall]) -> list[ToolCall]:
     return [
         call for call in calls if call.name == "run_sql" and isinstance(call.input.get("query"), str)
     ]
+
+
+def _with_context(question: str, context: str | None) -> str:
+    if not context:
+        return question
+    return f"{context}\n\nThe new question:\n{question}"
+
