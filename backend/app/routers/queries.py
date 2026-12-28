@@ -6,9 +6,9 @@ from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.agents import AgentMaker, get_agent_maker
 from app.db.mongo_db import get_db
-from app.dependencies import CurrentUser, check_query_limit
+from app.dependencies import CheckedQuestion, CurrentUser, check_query_limit
 from app.models.audit import AuditAction, AuditEvent
-from app.models.queries import QueryAnswer, QueryRequest, QueryTable
+from app.models.queries import QueryAnswer, QueryTable
 from app.repositories import audit, permissions
 
 router = APIRouter(prefix="/queries", tags=["queries"])
@@ -30,7 +30,7 @@ async def record_query(
 
 @router.post("", response_model=QueryAnswer, dependencies=[Depends(check_query_limit)])
 async def ask(
-    query: QueryRequest,
+    question: CheckedQuestion,
     user: CurrentUser,
     request: Request,
     db: Annotated[AsyncDatabase, Depends(get_db)],
@@ -44,13 +44,13 @@ async def ask(
     agent = agents.for_tables(tables)
     ip = request.client.host if request.client else None
     try:
-        answer = await run_in_threadpool(agent.ask, query.question)
+        answer = await run_in_threadpool(agent.ask, question)
     except Exception:
-        await record_query(db, user.id, ip, query.question, "error")
+        await record_query(db, user.id, ip, question, "error")
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY, "The AI service didn't answer. Try again later."
         )
-    await record_query(db, user.id, ip, query.question, answer.status)
+    await record_query(db, user.id, ip, question, answer.status)
     table = None
     if answer.result is not None:
         table = QueryTable(

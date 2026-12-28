@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int
     QUERY_LIMIT: int
     QUERY_LIMIT_SECONDS: int
+    QUERY_MIN_GAP_SECONDS: int
 
 
 settings = Settings()
