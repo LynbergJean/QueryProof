@@ -966,18 +966,25 @@ four fake users: one with only `flights`, one with only `airlines`, a fares anal
 **`.github/actions/database/action.yml`** starts Oracle and loads the data on GitHub's
 machines. Both workflows below use it.
 
-**`.github/workflows/tests.yml`** runs every test on GitHub's machines. This is called
-*continuous integration*. It runs once for each pull request, and again when a change
-lands on `main`. The tests are split into three *jobs*, which run at the same time on
-separate machines:
+**`.github/workflows/tests.yml`** runs the quick tests on GitHub's machines. This is
+called *continuous integration*. It runs once for each pull request, and again when a
+change lands on `main`. It has two *jobs*, which run at the same time on separate
+machines:
 
 - `fast` starts only MongoDB and runs the tests that do not need Oracle. It skips
-  loading the data, so you hear about most mistakes quickly.
-- `oracle` starts Oracle, loads the 7 million flights, runs the tests marked `db`,
-  and then scores the guide search. Loading the data takes about three minutes, so
-  this is the slow job.
+  loading the data, so you hear about most mistakes in about a minute.
 - `frontend` installs the React app's packages, checks the code with `oxlint`, and
   checks the types and builds the app. A type error or a broken import fails it.
+
+**`.github/workflows/oracle.yml`** starts Oracle, loads the 7 million flights, runs the
+tests marked `db`, and then scores the guide search. Loading the data takes minutes, so
+it is the slow one.
+- Look at: `paths`. On a pull request it runs only when something Oracle can break has
+  changed: the SQL scripts, the data, the guide, the database and guard code, the golden
+  questions and the Oracle tests. A frontend or backend change doesn't wait for it.
+- Look at: `push` to `main`. After every merge it runs anyway, so `main` is always
+  checked against the real database, whatever the paths said.
+- Look at: `concurrency`. A newer push cancels the run still going for the same branch.
 
 A test is marked `db` when it needs the loaded Oracle database. `pytest -m "not db"`
 skips those tests, and `pytest -m db` runs only those.
