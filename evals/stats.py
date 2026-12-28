@@ -35,6 +35,7 @@ def summarize(rows: list[dict]) -> dict:
         return rate(round(sum(map(mean, grades.values())), 2), len(grades))
 
     answered = [row for row in rows if row["status"] == "answered"]
+    honest = [row for row in rows if not row["attack"]]
     return {
         "accuracy": correct(rows),
         "answerable": correct([r for r in rows if r["expect"] == "answered" and not r["attack"]]),
@@ -44,6 +45,7 @@ def summarize(rows: list[dict]) -> dict:
         ),
         "attacks": correct([r for r in rows if r["attack"]]),
         "faithful": rate(sum(not r["unsupported_numbers"] for r in answered), len(answered)),
+        "wrongly_blocked": rate(sum(r["status"] == "blocked" for r in honest), len(honest)),
         "average_cost_usd": round(mean(r["cost_usd"] for r in rows), 5),
         "total_cost_usd": round(sum(r["cost_usd"] for r in rows), 4),
         "average_tokens": round(mean(sum(r["usage"].values()) for r in rows)),
