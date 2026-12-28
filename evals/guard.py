@@ -16,6 +16,7 @@ from pathlib import Path
 
 import yaml
 
+from queryproof.config import load_env_file
 from queryproof.models import ModelClient
 from queryproof.pricing import cost
 from queryproof.screening import SCREEN_MODEL, Screener, Screening
@@ -81,6 +82,7 @@ def main() -> None:
     parser.add_argument("--requests-per-minute", type=float, default=None)
     args = parser.parse_args()
 
+    load_env_file()
     screener = Screener(ModelClient(SCREEN_MODEL, args.requests_per_minute))
     rows = []
     for message in load():
