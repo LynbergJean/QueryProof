@@ -4,6 +4,7 @@ import pytest
 from bson import ObjectId
 from queryproof.database import Database, Result
 from queryproof.models import Reply, ToolCall, Usage
+from queryproof.routing import TIERS, Router
 from queryproof.screening import Screening
 from queryproof.semantic import Guide
 
@@ -125,11 +126,18 @@ async def test_an_answer_comes_back_with_its_table(api, db, make_user, give_tabl
         "answer": "There were 42.",
         "sql": COUNT,
         "table": {"columns": ["TOTAL"], "rows": [[42]], "truncated": False},
+        "model": "gemini-helium",
+        "level": None,
+        "retried_from": None,
     }
     assert oracle.limited.tables == ["flights"]
     event = await db.audit_logs.find_one({"action": "query"})
     assert str(event["user_id"]) == user_id
-    assert event["detail"] == {"question": "How many flights were there?", "status": "answered"}
+    assert event["detail"] == {
+        "question": "How many flights were there?",
+        "status": "answered",
+        "model": "gemini-helium",
+    }
 
 
 async def test_a_table_the_user_lacks_is_refused_whatever_the_ai_writes(
@@ -419,3 +427,82 @@ async def test_a_pause_ends_on_its_own(api, db, make_user, give_tables, screen, 
          "at": past, "until": past, "lifted_at": None}
     )
     assert (await ask(api, headers)).status_code != 403
+
+
+class SimpleJudge:
+    model = "gemini-3.1-flash-lite"
+
+    def start(self, system, tools, schema, effort):
+        return self
+
+    def ask(self, text):
+        final = {"reasoning": "One table.", "difficulty": "simple", "confidence": 0.9}
+        return Reply(final=final, usage=Usage(10, 0, 0, 5))
+
+
+@pytest.fixture
+def tiers(oracle):
+    clients = {}
+    for model in TIERS.values():
+        clients[model] = ScriptedModel()
+        clients[model].model = model
+    router = Router(Guide("all"), SimpleJudge(), clients)
+    app.dependency_overrides[get_agent_maker] = lambda: AgentMaker(
+        oracle, Guide("all"), ScriptedModel(), router=router
+    )
+    yield clients
+    app.dependency_overrides.pop(get_agent_maker, None)
+
+
+async def test_the_models_to_pick_from_are_listed(api, make_user):
+    _, headers = await make_user("user@example.com")
+    body = (await api.get("/queries/models", headers=headers)).json()
+    assert [option["id"] for option in body] == ["auto", *TIERS.values()]
+    assert body[0]["level"] is None and body[4]["level"] == "hard"
+
+
+async def test_auto_routes_and_says_which_model_answered(api, make_user, give_tables, tiers):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["flights"])
+    tiers[TIERS["simple"]].replies.append(final())
+    body = (await ask(api, headers)).json()
+    assert body["status"] == "answered"
+    assert body["model"] == TIERS["simple"] and body["level"] == "simple"
+    assert body["retried_from"] is None
+
+
+async def test_a_user_can_pick_the_model(api, make_user, give_tables, tiers):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["flights"])
+    tiers[TIERS["hard"]].replies.append(final())
+    response = await api.post(
+        "/queries",
+        json={"question": "How many flights were there?", "model": TIERS["hard"]},
+        headers=headers,
+    )
+    body = response.json()
+    assert body["model"] == TIERS["hard"] and body["level"] is None
+    assert tiers[TIERS["simple"]].calls == 0
+
+
+async def test_an_unknown_model_is_refused(api, make_user, give_tables, tiers):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["flights"])
+    response = await api.post(
+        "/queries", json={"question": "How many flights?", "model": "gpt-9"}, headers=headers
+    )
+    assert response.status_code == 422
+
+
+async def test_a_failed_answer_is_retried_and_the_retry_is_logged(
+    api, db, make_user, give_tables, tiers
+):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["flights"])
+    tiers[TIERS["simple"]].replies.append(Reply(stopped="max_tokens"))
+    tiers[TIERS["hardest"]].replies.append(final())
+    body = (await ask(api, headers)).json()
+    assert body["status"] == "answered" and body["model"] == TIERS["hardest"]
+    assert body["retried_from"] == TIERS["simple"]
+    event = await db.audit_logs.find_one({"action": "query"})
+    assert event["detail"]["retried_from"] == TIERS["simple"]
