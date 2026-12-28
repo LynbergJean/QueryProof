@@ -31,10 +31,13 @@ async def record_query(
     outcome: str,
     screening: Screening | None = None,
     model: str | None = None,
+    retried_from: str | None = None,
 ) -> None:
     detail = {"question": question, "status": outcome}
     if model is not None:
         detail["model"] = model
+    if retried_from is not None:
+        detail["retried_from"] = retried_from
     if screening is not None:
         detail |= {
             "screen_decision": screening.decision,
@@ -50,9 +53,11 @@ async def record_query(
 
 
 LABELS = {
-    "easy": "Fast and cheap, for simple questions",
-    "medium": "Standard, for most questions",
-    "hard": "Most capable, for hard questions",
+    "simple": "Cheapest, for one-table counts and lookups",
+    "light": "Fast, for one table with grouping or dates",
+    "standard": "Standard, for most questions",
+    "hard": "Strong, for many tables, subqueries and ratios",
+    "hardest": "Most capable, for multi-step analysis",
 }
 
 
@@ -93,7 +98,10 @@ async def ask(
             status.HTTP_502_BAD_GATEWAY, "The AI service didn't answer. Try again later."
         )
     used = answer.model if answer.status != "blocked" else None
-    await record_query(db, user.id, ip, question, answer.status, answer.screening, used)
+    retried_from = answer.retry.model if answer.retry else None
+    await record_query(
+        db, user.id, ip, question, answer.status, answer.screening, used, retried_from
+    )
     restriction = await moderation.apply_rules(
         db, user.id, ip, answer.screening, datetime.now(UTC)
     )
@@ -114,4 +122,5 @@ async def ask(
         seconds=round(answer.seconds, 1),
         model=used,
         level=answer.routing.difficulty if answer.routing else None,
+        retried_from=retried_from,
     )

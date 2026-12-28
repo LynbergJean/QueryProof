@@ -38,3 +38,4 @@ class QueryAnswer(BaseModel):
     seconds: float
     model: str | None = None
     level: str | None = None
+    retried_from: str | None = None
