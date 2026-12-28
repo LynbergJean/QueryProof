@@ -123,7 +123,7 @@ saved in `data/seed/`. You don't need to run it either.
 - `ORACLE_SYSTEM_PASSWORD` is for the admin account.
 - `QP_OWNER_PASSWORD` is for the account that owns the tables. Only the load scripts use it.
 - `QP_READER_PASSWORD` is for the account the AI uses.
-- `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` pays for the model. You need only one.
+- `GEMINI_API_KEY` pays for the model.
 - `APP_NAME`, `MONGO_DB_URL`, `MONGO_MAIN_DB_NAME` and `MONGO_TEST_DB_NAME` are for the
   web app and its MongoDB database of users.
 - `JWT_SECRET_KEY` signs the sign-in tokens. Anyone who knows it can make a token for any
@@ -466,27 +466,48 @@ common ones.
 
 **`queryproof/agent.py`** is the AI part. An *agent* is a model in a loop: it asks for
 a tool, gets the result, and decides what to do next.
-- Look at: `_loop`. The whole loop is about 20 lines. If a query fails, the error goes
-  back to the model so it can try again.
+- Look at: `_build_graph`. The loop is a *LangGraph* graph. Each step is a *node* (a
+  function): `call_model` asks the model, `run_tools` runs the tools it asked for,
+  `finish` checks the final answer and `give_up` stops after `MAX_TURNS` rounds. The
+  *edges* say which step comes next. `_next_step` picks the edge after each model reply.
+- Look at: `State`. Everything the steps know is kept in one dictionary. Each node
+  returns only what it changed, and LangGraph merges that in. Later this state can be
+  saved, which is how sessions and "approve the SQL first" will work.
+- Look at: `recursion_limit`. LangGraph stops a graph after 25 steps by default. One
+  round of tools is two steps, so the limit is set to fit `MAX_TURNS` rounds.
+- If a query fails, the error goes back to the model so it can try again.
 - Look at: `_finish`. An answer only counts if its query really ran.
 - Look at: the three modes. `explore` gets no guide, `full` gets all of it, and
   `search` gets the matching parts. The rest stays the same, so a difference in score
   comes from the guide. This is called an *ablation*.
-- Your choice: the loop is hand-written, not built with LangChain or a hosted agent
-  service. You can explain every step and record every step.
+- Your choice: at first the loop was hand-written. It moved to LangGraph without
+  changing what each step does, and the evals checked that the score held. The models
+  are still called through `models.py`, not LangChain, so any change in the score comes
+  from the graph alone.
 
-**`queryproof/models.py`** lets the agent use Gemini or Claude. Each company's API names
-things differently, so one small class per company translates them into the same `Reply`.
+**`queryproof/models.py`** lets the agent use Gemini through *LangChain*, a
+library that gives every company's model the same messages: `SystemMessage`,
+`HumanMessage`, `AIMessage` (the model's reply) and `ToolMessage` (a tool's result).
+`LangChainConversation` turns LangChain's reply into the plain `Reply` the agent reads.
 This is called the *adapter pattern*.
 - Look at: `Reply`. It is everything the agent knows about a model, so `agent.py` never
   mentions a company.
 - Look at: how each reply is sent back whole. Models return their *reasoning* in a sealed
   form, and it only works if it goes back unchanged.
 - Look at: `store=False`. It asks Google not to keep the conversation on its servers.
+- Look at: `chat_model`. It sets each model up the same way the old hand-written code
+  did. `use_interactions_api=True` keeps Gemini on the same API. `"temperature": None`
+  matters: LangChain sends 0.7 by default, the old code sent nothing, and Google advises
+  against lowering it on newer Gemini models. The tests in `tests/test_models.py` check
+  the exact requests sent, so a LangChain update can't change them quietly.
+- Look at: `ModelRateLimitError`. LangChain raises it when the account
+  is out of requests, and it becomes `LimitReached` so an eval run can stop and carry on later.
+- Look at: `to_usage`. LangChain counts all input tokens together, so the cached ones
+  are taken out to price them correctly.
 - Look at: `Pacer`. Free accounts allow only so many requests a minute, called a *rate
   limit*, so it spaces them out.
-- Look at: `REQUEST_TIMEOUT_SECONDS`. Neither company's client gives up on its own if a
-  request hangs, and Google's waits forever by default. After 5 minutes the request is
+- Look at: `REQUEST_TIMEOUT_SECONDS`. By default, Google's client waits forever if a
+  request hangs. After 5 minutes the request is
   dropped and tried again. It isn't shorter because a long answer with thinking turned on
   can take more than 2 minutes, and cutting it off would mean paying for it twice. A test in
   `tests/test_models.py` checks that both clients have the limit.
@@ -496,8 +517,7 @@ This is called the *adapter pattern*.
 **`queryproof/pricing.py`** turns *tokens* (the word pieces a model reads and writes)
 into dollars. The four numbers are dollars per million tokens: input, input reused from the
 cache, saving to the cache, and output. They come from Google's
-[price page](https://aistudio.google.com/docs/pricing) on December 23, 2026 and
-[Anthropic's](https://platform.claude.com/docs/en/about-claude/pricing) on December 10, 2026.
+[price page](https://aistudio.google.com/docs/pricing) on December 23, 2026.
 Prices change, so check them before you quote a cost.
 
 **`queryproof/cli.py`** lets you ask a question from the terminal.
@@ -608,6 +628,8 @@ carries on.
   there.
 - Look at: `include-hidden-files`. The answers so far are in `evals/runs/.progress/`, and
   a folder whose name starts with a dot is hidden, so the upload skipped it before.
+- Look at: `!evals/runs/**`. Saving a run only adds a result file, so it doesn't start a new
+  paid run.
 - Look at: `RATE`. 20 requests a minute suits a paid Gemini account. A free one may need 5,
   which you can choose when you start a run by hand.
 
