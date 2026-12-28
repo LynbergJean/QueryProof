@@ -17,6 +17,7 @@ from google import genai
 from google.genai import types as gemini_types
 
 MAX_OUTPUT_TOKENS = 16_000
+REQUEST_TIMEOUT_SECONDS = 300
 
 
 class LimitReached(RuntimeError):
@@ -226,9 +227,11 @@ class ModelClient:
             retry = gemini_types.HttpRetryOptions(attempts=8)
             return genai.Client(
                 api_key=os.environ[key],
-                http_options=gemini_types.HttpOptions(retry_options=retry),
+                http_options=gemini_types.HttpOptions(
+                    retry_options=retry, timeout=REQUEST_TIMEOUT_SECONDS * 1000
+                ),
             )
-        return anthropic.Anthropic(max_retries=7)
+        return anthropic.Anthropic(max_retries=7, timeout=REQUEST_TIMEOUT_SECONDS)
 
     def start(self, system: str, tools: list[dict], schema: dict, effort: str) -> Conversation:
         kind = GeminiConversation if is_gemini(self.model) else ClaudeConversation
