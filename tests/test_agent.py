@@ -129,3 +129,24 @@ def test_each_mode_gives_the_model_different_knowledge():
     assert rule in prompts["full"] and "taxi_out is from leaving the gate" in prompts["full"]
     assert rule in prompts["search"]
     assert len(prompts["search"]) < len(prompts["full"])
+
+
+def test_is_a_graph_of_model_and_tool_steps():
+    agent = Agent(FakeDatabase(), Guide(), ScriptedModel())
+    shape = agent.graph.get_graph()
+    assert set(shape.nodes) == {
+        "__start__",
+        "call_model",
+        "run_tools",
+        "finish",
+        "give_up",
+        "__end__",
+    }
+    edges = {(edge.source, edge.target) for edge in shape.edges}
+    assert ("run_tools", "call_model") in edges
+
+
+def test_keeps_every_step_and_adds_up_the_tokens():
+    answer, _, _ = ask(call(COUNT), call("select 1 from flights"), final())
+    assert [step.tool for step in answer.steps] == ["run_sql", "run_sql"]
+    assert answer.usage == Usage(300, 0, 0, 30)
