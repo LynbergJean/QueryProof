@@ -96,3 +96,35 @@ async def test_a_regular_user_cannot_use_admin_routes(api, user):
 async def test_admin_routes_need_a_token(api, user):
     user_id, _ = user
     assert (await api.get(tables_url(user_id))).status_code == 401
+
+
+async def test_an_admin_can_ban_and_lift_it(api, db, make_user):
+    _, admin = await make_user("admin@example.com", is_admin=True)
+    user_id, headers = await make_user("user@example.com")
+    url = f"/admin/users/{user_id}/ban"
+    response = await api.post(url, json={"reason": "Spam."}, headers=admin)
+    assert response.status_code == 201
+    assert response.json()["kind"] == "ban" and response.json()["reason"] == "Spam."
+    refused = await api.post("/queries", json={"question": "How many flights?"}, headers=headers)
+    assert refused.status_code == 403
+    assert refused.json()["detail"] == "This account is banned. Spam. Contact an admin."
+    assert (await api.get("/auth/me", headers=headers)).status_code == 200
+    assert (await api.delete(url, headers=admin)).status_code == 204
+    assert (await api.delete(url, headers=admin)).status_code == 404
+    history = (await api.get(f"/admin/users/{user_id}/restrictions", headers=admin)).json()
+    assert len(history) == 1 and history[0]["lifted_at"] is not None
+    actions = [e["action"] async for e in db.audit_logs.find({"action": {"$regex": "ban"}})]
+    assert actions == ["user_banned", "user_unbanned"]
+
+
+async def test_only_admins_can_ban(api, make_user):
+    user_id, _ = await make_user("user@example.com")
+    _, other = await make_user("other@example.com")
+    response = await api.post(f"/admin/users/{user_id}/ban", json={"reason": "x"}, headers=other)
+    assert response.status_code == 403
+
+
+async def test_an_admin_cant_ban_themselves(api, make_user):
+    admin_id, admin = await make_user("admin@example.com", is_admin=True)
+    response = await api.post(f"/admin/users/{admin_id}/ban", json={"reason": "x"}, headers=admin)
+    assert response.status_code == 422
