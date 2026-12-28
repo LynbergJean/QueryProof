@@ -71,6 +71,11 @@ def context(turns: list[Turn], summary: str | None = None) -> str | None:
     return "\n\n".join(parts)
 
 
+def plain_summary(turns: list[Turn]) -> str:
+    """A summary without a model: the last few questions."""
+    return "Earlier questions: " + "; ".join(t.question for t in turns[-TURNS_IN_CONTEXT:])
+
+
 def fallback_title(question: str) -> str:
     title = " ".join(question.split())
     return title if len(title) <= TITLE_LENGTH else title[: TITLE_LENGTH - 1].rstrip() + "…"
@@ -99,7 +104,7 @@ class Helper:
         found = self._ask(SUMMARY_RULES, SUMMARY_SCHEMA, chat, Summary)
         if found:
             return found.summary.strip()
-        return "Earlier questions: " + "; ".join(t.question for t in turns[-TURNS_IN_CONTEXT:])
+        return plain_summary(turns)
 
     def _ask(self, rules: str, schema: dict, text: str, shape: type[BaseModel]):
         try:

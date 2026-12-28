@@ -10,6 +10,7 @@ from queryproof.models import ModelClient
 from queryproof.routing import Router, make_router
 from queryproof.screening import SCREEN_MODEL, Screener
 from queryproof.semantic import Guide
+from queryproof.sessions import Helper, make_helper
 
 from app.core.settings import settings
 
@@ -23,6 +24,7 @@ class AgentMaker:
     router: Router | None = None
     checkpointer: BaseCheckpointSaver | None = None
     mongo: MongoClient | None = None
+    helper: Helper | None = None
 
     def for_tables(self, tables: list[str]) -> Agent:
         return Agent(
@@ -60,6 +62,7 @@ def create_agent_maker() -> AgentMaker:
         make_router(guide),
         create_checkpointer(mongo, settings.MONGO_MAIN_DB_NAME),
         mongo,
+        make_helper(),
     )
 
 
