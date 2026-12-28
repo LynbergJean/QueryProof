@@ -219,6 +219,9 @@ address, and when.
   Any other name gets `422`.
 - `model` and `level` in `QueryAnswer` say which model answered and, for `auto`, how hard
   the router judged the question. Both are empty when the safety check blocked it.
+- `retried_from` in `QueryAnswer` names the model that failed first, when the question
+  had to be tried again with the hardest model. The app can show it, so a slow, costly
+  answer has a reason.
 - `ModelOption` is one choice in the list the app will show.
 - `QueryAnswer` is what comes back: the status, the answer in plain words, the SQL, the
   result as a `QueryTable` (columns, rows, and whether rows were cut off), and how many
@@ -414,7 +417,8 @@ question and gets an answer.
 - Look at: `question: CheckedQuestion`. The route only ever sees a question that passed
   the input checks, already cleaned.
 - Look at: `query.model`. The user's choice of model, `auto` by default, goes to the
-  agent with the question. The audit log saves which model answered.
+  agent with the question. The audit log saves which model answered, and which one
+  failed first if the question was retried.
 - Look at: `GET /queries/models`. The choices for a model picker: `auto`, then each
   model with its level and a plain label.
 - Look at: `check_not_restricted` in `dependencies`. It runs first, before the rate limit.
@@ -499,7 +503,8 @@ fake database that uses the real guard, so it needs no API key and no Oracle.
   never reaches the AI and is logged with the character written out. Full-width letters
   reach the AI as plain ones. A second question within 2 seconds gets `429`.
 - Look at: the model tests. The list of models comes back in order, `auto` reports the
-  model and level, a user can pick a model, and an unknown model gets `422`.
+  model and level, a user can pick a model, an unknown model gets `422`, and a failed
+  answer is retried with the hardest model and logged with `retried_from`.
 - Look at: the pause and ban tests. A `timeout` pauses the account and the next question
   gets `403` with `Retry-After`. `BAN_AFTER_BLOCKS` blocks ban it. Blocks from a failed
   check never count. A pause whose time has passed lets the user in.
