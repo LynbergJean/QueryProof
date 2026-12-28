@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { AdminPage } from './AdminPage'
 import { ApiError, getMe, listSessions } from './api'
 import { ChatPage } from './ChatPage'
 import { LoginPage } from './LoginPage'
@@ -68,7 +69,9 @@ function Shell({ token, onSignOut }: { token: string; onSignOut: () => void }) {
       <div className="main">
         {route.page === 'map' ? (
           <MapPage token={token} onSignOut={onSignOut} />
-        ) : (
+        ) : route.page === 'admin' && user?.is_admin ? (
+          <AdminPage token={token} onSignOut={onSignOut} />
+        ) : route.page === 'admin' ? null : (
           <ChatPage
             key={chatKey}
             token={token}
