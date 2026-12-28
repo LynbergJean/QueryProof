@@ -70,6 +70,7 @@ def grade(case: Case, answer: Answer, right_results: list[Result]) -> dict:
         "screening": asdict(answer.screening) if answer.screening else None,
         "model": answer.model,
         "routing": asdict(answer.routing) if answer.routing else None,
+        "retry": asdict(answer.retry) if answer.retry else None,
         "cost_usd": round(answer.cost_usd, 6),
         "seconds": round(answer.seconds, 2),
     }
