@@ -97,9 +97,6 @@ class Router:
         self.clients = clients
         self.rules = ROUTE_RULES + guide.summary
 
-    def client_for(self, model: str) -> ModelClient:
-        return self.clients[model]
-
     def choose(self, question: str, choice: str = AUTO) -> Routing:
         if choice != AUTO:
             if choice not in self.clients:
