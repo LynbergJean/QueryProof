@@ -25,3 +25,12 @@ async def is_waiting_for(db: AsyncDatabase, thread_id: str, user_id: str) -> boo
 
 async def done(db: AsyncDatabase, thread_id: str) -> None:
     await db.query_threads.update_one({"_id": thread_id}, {"$set": {"waiting": False}})
+
+
+async def steps_logged(db: AsyncDatabase, thread_id: str) -> int:
+    found = await db.query_threads.find_one({"_id": thread_id}, {"steps_logged": 1})
+    return (found or {}).get("steps_logged", 0)
+
+
+async def set_steps_logged(db: AsyncDatabase, thread_id: str, count: int) -> None:
+    await db.query_threads.update_one({"_id": thread_id}, {"$set": {"steps_logged": count}})

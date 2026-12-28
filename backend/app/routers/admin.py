@@ -10,10 +10,19 @@ from app.dependencies import AdminUser, get_admin
 from app.models.appeals import Appeal, AppealDecision
 from app.models.audit import AuditAction, AuditEvent
 from app.models.permissions import Permission, TableAccess
+from app.models.query_issues import IssueReview, QueryIssue
 from app.models.restrictions import BanRequest, Restriction
 from app.models.schema_map import MapFeedback
 from app.models.users import UserInDB
-from app.repositories import appeals, audit, map_feedback, permissions, restrictions, users
+from app.repositories import (
+    appeals,
+    audit,
+    map_feedback,
+    permissions,
+    query_issues,
+    restrictions,
+    users,
+)
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_admin)])
 
@@ -122,6 +131,19 @@ async def lift_restrictions(
     )
 
 
+@router.get("/query-issues", response_model=list[QueryIssue])
+async def get_query_issues(db: Annotated[AsyncDatabase, Depends(get_db)]):
+    return await query_issues.open_items(db)
+
+
+@router.post("/query-issues/{issue_id}/review", response_model=QueryIssue)
+async def review_query_issue(
+    issue_id: str, body: IssueReview, db: Annotated[AsyncDatabase, Depends(get_db)]
+):
+    reviewed = await query_issues.review(db, issue_id, body.use, body.note, datetime.now(UTC))
+    if reviewed is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "There is no such query to review.")
+    return reviewed
 @router.get("/appeals", response_model=list[Appeal])
 async def get_appeals(db: Annotated[AsyncDatabase, Depends(get_db)]):
     return await appeals.open_items(db)

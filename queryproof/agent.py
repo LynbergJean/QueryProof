@@ -147,6 +147,8 @@ class Step:
     ok: bool
     problem: str | None = None
     approval: str | None = None
+    note: str | None = None
+    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -515,7 +517,8 @@ class Agent:
                 step = self._run_decided(call.input["query"], decision, results, replaced)
             else:
                 output, ok, why = self._use_tool(call, results)
-                step = Step(call.name, call.input, output, ok, why)
+                error = output if why is not None else None
+                step = Step(call.name, call.input, output, ok, why, error=error)
             steps.append(step)
             outputs.append(ToolResult(call, step.output, step.ok))
         return {
@@ -533,14 +536,18 @@ class Agent:
         """Run a query the way the person decided."""
         if decision.action == "revise":
             told = f"The person did not run this query. They asked for a change: {decision.note}"
-            return Step("run_sql", {"query": query}, told, False, approval="revise")
+            return Step(
+                "run_sql", {"query": query}, told, False, approval="revise", note=decision.note
+            )
         sql = decision.sql if decision.action == "edit" else query
         output, ok, why = self._run_sql(sql, results)
         if decision.action == "run":
-            return Step("run_sql", {"query": sql}, output, ok, why, "run")
+            error = None if ok else output
+            return Step("run_sql", {"query": sql}, output, ok, why, "run", error=error)
         replaced[query] = sql
         told = f"The person replaced your query with this one:\n{sql}\n\n{output}"
-        return Step("run_sql", {"query": sql, "proposed": query}, told, ok, why, "edit")
+        given = {"query": sql, "proposed": query}
+        return Step("run_sql", given, told, ok, why, "edit", error=None if ok else output)
 
     def _run_sql(self, sql: str, results: dict[str, Result]) -> tuple[str, bool, str | None]:
         try:

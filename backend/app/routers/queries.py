@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from pymongo.asynchronous.database import AsyncDatabase
-from queryproof.agent import Answer, Decision
+from queryproof.agent import Answer, Decision, Step
 from queryproof.routing import AUTO, TIERS
 from queryproof.screening import Screening
 
@@ -19,6 +19,7 @@ from app.dependencies import (
     check_query_limit,
 )
 from app.models.audit import AuditAction, AuditEvent
+from app.models.query_issues import QueryIssue
 from app.models.queries import (
     MAX_NOTE_LENGTH,
     MAX_SQL_LENGTH,
@@ -29,7 +30,7 @@ from app.models.queries import (
     QueryStep,
     QueryTable,
 )
-from app.repositories import audit, permissions, query_threads
+from app.repositories import audit, permissions, query_issues, query_threads
 
 router = APIRouter(prefix="/queries", tags=["queries"])
 
@@ -93,6 +94,48 @@ async def tables_or_refuse(db: AsyncDatabase, user_id: str) -> list[str]:
     return tables
 
 
+def issues_in(answer: Answer, user_id: str, steps: list[Step]) -> list[QueryIssue]:
+    """The queries worth a person's review: each one that failed, each one a person
+    replaced, and each one a person sent back with a note."""
+    issues = []
+    for step in steps:
+        if step.tool != "run_sql" or not isinstance(step.input.get("query"), str):
+            continue
+        if step.approval == "revise":
+            kind, by = "revised", "person"
+        elif not step.ok:
+            kind, by = "failed", "person" if step.approval == "edit" else "ai"
+        elif step.approval == "edit":
+            kind, by = "edited", "person"
+        else:
+            continue
+        issues.append(
+            QueryIssue(
+                user_id=user_id,
+                thread_id=answer.thread_id,
+                question=answer.question,
+                model=answer.model,
+                kind=kind,
+                by=by,
+                sql=step.input["query"],
+                proposed=step.input.get("proposed"),
+                problem=step.problem,
+                error=step.error,
+                note=step.note,
+            )
+        )
+    return issues
+
+
+async def log_issues(db: AsyncDatabase, user_id: str, answer: Answer) -> None:
+    """Save the new steps' issues. A question that waited was logged in part before, so
+    only the steps after those are new."""
+    done = 0
+    if answer.thread_id is not None:
+        done = await query_threads.steps_logged(db, answer.thread_id)
+    await query_issues.add_many(db, issues_in(answer, user_id, answer.steps[done:]))
+
+
 async def reply(
     db: AsyncDatabase, user_id: str, ip: str | None, answer: Answer
 ) -> QueryAnswer:
@@ -110,6 +153,7 @@ async def reply(
         retried_from,
         answer.thread_id,
     )
+    await log_issues(db, user_id, answer)
     if answer.thread_id is not None:
         if answer.status == "needs_approval":
             await query_threads.keep(
@@ -117,6 +161,7 @@ async def reply(
             )
         else:
             await query_threads.done(db, answer.thread_id)
+        await query_threads.set_steps_logged(db, answer.thread_id, len(answer.steps))
     restriction = await moderation.apply_rules(
         db, user_id, ip, answer.screening, datetime.now(UTC)
     )
@@ -135,7 +180,7 @@ async def reply(
             proposed=step.input.get("proposed"),
             ok=step.ok,
             problem=step.problem,
-            error=None if step.ok or step.approval == "revise" else step.output,
+            error=step.error,
             approval=step.approval,
         )
         for step in answer.steps
