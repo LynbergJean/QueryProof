@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     MONGO_TEST_DB_NAME: str
     JWT_SECRET_KEY: SecretStr
     ACCESS_TOKEN_EXPIRE_MINUTES: int
+    QUERY_LIMIT: int
+    QUERY_LIMIT_SECONDS: int
 
 
 settings = Settings()

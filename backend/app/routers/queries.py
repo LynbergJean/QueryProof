@@ -6,7 +6,7 @@ from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.agents import AgentMaker, get_agent_maker
 from app.db.mongo_db import get_db
-from app.dependencies import CurrentUser
+from app.dependencies import CurrentUser, check_query_limit
 from app.models.audit import AuditAction, AuditEvent
 from app.models.queries import QueryAnswer, QueryRequest, QueryTable
 from app.repositories import audit, permissions
@@ -28,7 +28,7 @@ async def record_query(
     )
 
 
-@router.post("", response_model=QueryAnswer)
+@router.post("", response_model=QueryAnswer, dependencies=[Depends(check_query_limit)])
 async def ask(
     query: QueryRequest,
     user: CurrentUser,

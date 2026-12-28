@@ -17,6 +17,10 @@ version number. That is what makes the project reproducible.
   Your machine reaches it on `27018`, so it can't clash with a MongoDB already installed
   there. `MONGO_DB_URL` in `.env.example` points at `27018` to match.
 - Look at: `127.0.0.1`. Both databases accept connections only from your own machine.
+- Look at: `ulimits`. MongoDB keeps a file open for every collection and index. The tests
+  drop and rebuild the test database each time, and after a few days of runs the
+  container hit Docker's default limit and crashed with "Too many open files". 64,000 is
+  the number MongoDB's own docs recommend.
 
 **`db/schema.sql`** creates the first five tables. `flights` is the big one, with a row for
 every flight. This is called a *fact table*. The other four describe its airlines,
@@ -136,6 +140,8 @@ missing. Oracle is not in this file:
 - Look at: `hide_input_in_errors=True`. When a setting is missing, the error would
   otherwise print part of everything read from `.env`, passwords and keys included, to the
   screen and to the server's logs.
+- Look at: `QUERY_LIMIT` and `QUERY_LIMIT_SECONDS`. Together they say how many questions
+  one user may ask in that many seconds: 5 in 30 in `.env.example`.
 - Look at: `ROOT`. `parents[3]` climbs from `core` to `app` to `backend` to the project
   folder, where `.env` lives. If this file moves, the number has to change with it.
 
@@ -152,6 +158,8 @@ missing. Oracle is not in this file:
   stops two accounts sharing an email: two sign-ups at the same moment would both pass a
   "does this email exist?" check, but only one can get past the index. The unique index on
   `permissions.user_id` keeps one list of tables for each user.
+  The `query_turns` indexes make counting a user's recent questions fast, and remove
+  each one when it's no longer needed.
 - Look at: `get_db`. An endpoint will ask FastAPI for it with `Depends`, like constructor
   injection in Spring. A test can swap it for the test database.
 
@@ -185,7 +193,8 @@ for each job, so a password or its hash can't end up in an API response by mista
 in the `audit_logs` collection. Each entry says what happened, who did it, from which IP
 address, and when.
 - Look at: `AuditAction`. It lists every action that can be logged: `register`, `login`,
-  `login_failed`, `tables_changed` and `query`. Add a name here for each new action, such as running a query.
+  `login_failed`, `tables_changed`, `query` and `rate_limited`. Add a name here for each
+  new action.
 - Look at: `user_id`. It can be empty, for a failed sign-in with an email that has no
   account. `detail` then keeps the email that was tried. It never keeps a password.
 
@@ -243,6 +252,22 @@ collection, like a `UserRepository` in Spring.
 - Look at: `set_tables`. `upsert=True` makes the document the first time and replaces the
   list after that, so a user never has two lists.
 
+**`backend/app/repositories/query_turns.py`** counts each user's questions, for the rate
+limit. Every question adds one document to `query_turns`.
+- Look at: `take_turn`. It adds this question first, then counts the user's questions
+  in the last `QUERY_LIMIT_SECONDS`. This is a *sliding window*: the window moves with
+  the clock, so a user can't send 5 just before a fixed boundary and 5 just after it.
+- Look at: why it adds before counting. If two questions arrive at the same moment and
+  both counted first, both would see 4 and both would go through. Adding first means each
+  one sees the other.
+- Look at: `delete_one`. A refused question is taken out again, so it doesn't count. A
+  user who waits as they're told gets in, even if they tried a few times too early.
+- Look at: the answer. It's how many seconds until the oldest question leaves the
+  window, which is when the next one will be allowed.
+- Look at: `expires_at`. MongoDB deletes a document once this time has passed (a *TTL
+  index*), so old questions don't pile up. MongoDB only clears them about once a minute,
+  so the count still checks `at` itself.
+
 **`backend/app/routers/auth.py`** holds the endpoints for accounts, like a
 `@RestController` in Spring. It has four: `POST /auth/register`, `POST /auth/login`,
 `GET /auth/me` and `GET /auth/me/activity`.
@@ -297,6 +322,9 @@ filter, but for that one route.
 - Look at: `get_admin` and `AdminUser`. They build on `CurrentUser`: a signed-in user who
   isn't an admin gets `403 Forbidden`. `401` means "we don't know who you are". `403`
   means "we know, and you can't do this".
+- Look at: `check_query_limit`. It applies the rate limit. Over the limit, the user gets
+  `429 Too Many Requests`, with a `Retry-After` header saying how many seconds to wait, and
+  the refusal is logged as `rate_limited`. Those logs are what a ban rule will count later.
 
 **`backend/app/core/agents.py`** connects the backend to the agent in `queryproof/`.
 - Look at: `AgentMaker`. It holds the parts that are slow to make or must be shared: the
@@ -312,6 +340,8 @@ filter, but for that one route.
 question and gets an answer.
 - Look at: `tables_for`. A user with no tables gets `403` before the AI is called, so
   their question costs nothing.
+- Look at: `dependencies=[Depends(check_query_limit)]`. The rate limit runs before
+  anything else in the route, so a user who asks too fast never reaches the AI.
 - Look at: `agents.for_tables(tables)`. The AI can write any SQL, but the database copy it
   gets refuses every table the user wasn't given. A refusal goes back to the AI as an
   error, the same as a typo, so it can try again or say it can't answer.
@@ -372,6 +402,11 @@ fake database that uses the real guard, so it needs no API key and no Oracle.
 - Look at: `test_a_table_the_user_lacks_is_refused_whatever_the_ai_writes`. The scripted
   AI answers with SQL for a table the user doesn't have, and the answer is `failed` with
   no SQL and no table.
+- Look at: the rate-limit tests. One more question than `QUERY_LIMIT` gets `429` and
+  never reaches the scripted AI, refused questions don't count, questions older than the
+  window don't count, and one user using up their limit doesn't block another.
+- Look at: `give_tables`. It makes the admin only once, so one test can give tables to
+  several users.
 - Look at: `test_an_ai_failure_is_502_and_logged`. The model raises an error, and the
   user gets `502` without the error's text.
 
