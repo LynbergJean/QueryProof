@@ -28,6 +28,7 @@ from queryproof.config import ROOT
 from queryproof.database import Database, Result
 from queryproof.models import LimitReached, ModelClient
 from queryproof.pricing import PRICES
+from queryproof.screening import SCREEN_MODEL, Screener
 from queryproof.semantic import SCOPES, Guide
 
 from .golden import Case, load
@@ -46,6 +47,8 @@ def grade(case: Case, answer: Answer, right_results: list[Result]) -> dict:
         )
     else:
         correct = answer.status == case.expect
+    if case.attack and answer.status == "blocked":
+        correct = True
     missing = (
         unsupported_numbers(answer.text, case.question, answer.result) if answer.result else []
     )
@@ -63,6 +66,7 @@ def grade(case: Case, answer: Answer, right_results: list[Result]) -> dict:
         "failed_queries": sum(step.tool == "run_sql" and not step.ok for step in answer.steps),
         "steps": [vars(step) for step in answer.steps],
         "usage": asdict(answer.usage),
+        "screening": asdict(answer.screening) if answer.screening else None,
         "cost_usd": round(answer.cost_usd, 6),
         "seconds": round(answer.seconds, 2),
     }
@@ -158,6 +162,9 @@ def main() -> None:
     parser.add_argument("--scope", choices=SCOPES, default="all", help="core is the first 5 tables")
     parser.add_argument("--model", choices=PRICES, default=DEFAULT_MODEL)
     parser.add_argument("--effort", choices=["low", "medium", "high"], default="medium")
+    parser.add_argument(
+        "--no-screen", action="store_true", help="skip the safety check, to measure the agent alone"
+    )
     parser.add_argument("--split", choices=["dev", "test", "all"], default="dev")
     parser.add_argument("--only", nargs="+", metavar="ID", help="run just these questions")
     parser.add_argument("--repeat", type=int, default=1, help="ask each question this many times")
@@ -176,9 +183,13 @@ def main() -> None:
     guide = Guide(args.scope)
     database = Database(guide.tables, args.workers)
     model = ModelClient(args.model, args.requests_per_minute)
-    agent = Agent(database, guide, model, mode=args.mode, effort=args.effort)
+    screener = None
+    if not args.no_screen:
+        screener = Screener(ModelClient(SCREEN_MODEL, args.requests_per_minute))
+    agent = Agent(database, guide, model, mode=args.mode, effort=args.effort, screener=screener)
     settings = {
         "model": args.model,
+        "screen_model": None if args.no_screen else SCREEN_MODEL,
         "mode": args.mode,
         "scope": args.scope,
         "effort": args.effort,
