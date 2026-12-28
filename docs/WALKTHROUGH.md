@@ -438,6 +438,11 @@ This is called the *adapter pattern*.
 - Look at: `store=False`. It asks Google not to keep the conversation on its servers.
 - Look at: `Pacer`. Free accounts allow only so many requests a minute, called a *rate
   limit*, so it spaces them out.
+- Look at: `REQUEST_TIMEOUT_SECONDS`. Neither company's client gives up on its own if a
+  request hangs, and Google's waits forever by default. After 5 minutes the request is
+  dropped and tried again. It isn't shorter because a long answer with thinking turned on
+  can take more than 2 minutes, and cutting it off would mean paying for it twice. A test in
+  `tests/test_models.py` checks that both clients have the limit.
 - Interview answer: "I kept the model behind one interface, so I could compare models on
   the same evals and switch without touching the agent."
 
@@ -527,6 +532,18 @@ clearly worse than the last saved one. That stops a *regression* (a change that 
 something that used to work). You can also start it by hand from the Actions tab. If a free
 account runs out of requests, start it again the next day with the same choices and it
 carries on.
+- Look at: `PYTHONUNBUFFERED`. Python holds back what it prints when it isn't writing to
+  a screen, so without it the log shows nothing until the run ends. If the run is cut off,
+  those lines are lost.
+- Look at: the two time limits. The questions step stops at 100 minutes and the job at 120,
+  so the steps after it still have time to keep the answers.
+- Look at: `failure() || cancelled()`. A run that hits its time limit counts as cancelled,
+  not failed. Both now keep the answers saved so far, and the next attempt picks up from
+  there.
+- Look at: `include-hidden-files`. The answers so far are in `evals/runs/.progress/`, and
+  a folder whose name starts with a dot is hidden, so the upload skipped it before.
+- Look at: `RATE`. 20 requests a minute suits a paid Gemini account. A free one may need 5,
+  which you can choose when you start a run by hand.
 
 ## Part 7: the backend
 
