@@ -475,7 +475,7 @@ accepted, including ones on two lines or in Spanish.
 names are cleaned, setting again replaces the list, unknown or blank names are refused,
 an unknown user is `404`, a regular user gets `403`, and no token gets `401`.
 
-**`tests/backend/test_schema_map.py`** checks the map's API. A user sees only their
+**`tests/backend/test_map_api.py`** checks the map's API. A user sees only their
 tables and the links between them, a new user sees an empty map, an admin sees all 21
 tables and 26 links, and the map needs a sign-in. Feedback is saved and shown to admins,
 must name a table and column on the user's own map, and only admins can read it.
