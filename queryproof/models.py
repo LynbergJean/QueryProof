@@ -1,9 +1,9 @@
-"""Talk to Gemini or Claude in the same way, through LangChain.
+"""Talk to Gemini through LangChain.
 
-The agent should not care which company made the model. LangChain gives both the
-same messages (SystemMessage, HumanMessage, AIMessage, ToolMessage), and one class
-below turns its replies into the plain Reply the agent reads. Adding a third company
-means adding one more branch to chat_model.
+LangChain gives every company's model the same messages (SystemMessage, HumanMessage,
+AIMessage, ToolMessage), and one class below turns its replies into the plain Reply the
+agent reads. Adding another company means one more LangChain model in chat_model; the
+agent doesn't change.
 """
 
 import json
@@ -13,7 +13,6 @@ import time
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from langchain_anthropic import ChatAnthropic
 from langchain_core.exceptions import ModelRateLimitError
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -138,9 +137,8 @@ class LangChainConversation:
         if response.tool_calls:
             calls = [ToolCall(c["id"], c["name"], c["args"]) for c in response.tool_calls]
             return Reply(calls=calls, usage=usage)
-        meta = response.response_metadata
-        stopped = meta.get("stop_reason") or meta.get("status") or meta.get("finish_reason")
-        if stopped in ("end_turn", "completed", "STOP"):
+        stopped = response.response_metadata.get("status")
+        if stopped == "completed":
             return _read_final(response.text, usage)
         return Reply(stopped=stopped or "no reason given", usage=usage)
 
@@ -159,46 +157,27 @@ def to_usage(metadata: dict | None) -> Usage:
     )
 
 
-def is_gemini(model: str) -> bool:
-    return model.startswith("gemini-")
-
-
 def chat_model(model: str, schema: dict, effort: str, settings: dict):
     """The LangChain model, set up to reply in the answer's JSON format."""
-    if is_gemini(model):
-        return ChatGoogleGenerativeAI(
-            **{
-                "model": model,
-                "use_interactions_api": True,
-                "store": False,
-                "thinking_level": effort,
-                "temperature": None,
-                "max_output_tokens": MAX_OUTPUT_TOKENS,
-                "response_mime_type": "application/json",
-                "response_schema": schema,
-                "timeout": REQUEST_TIMEOUT_SECONDS,
-                "max_retries": 8,
-                **settings,
-            }
-        )
-    return ChatAnthropic(
+    return ChatGoogleGenerativeAI(
         **{
             "model": model,
-            "max_tokens": MAX_OUTPUT_TOKENS,
-            "default_request_timeout": REQUEST_TIMEOUT_SECONDS,
-            "max_retries": 7,
-            "output_config": {
-                "effort": effort,
-                "format": {"type": "json_schema", "schema": schema},
-            },
-            "model_kwargs": {"cache_control": {"type": "ephemeral"}},
+            "use_interactions_api": True,
+            "store": False,
+            "thinking_level": effort,
+            "temperature": None,
+            "max_output_tokens": MAX_OUTPUT_TOKENS,
+            "response_mime_type": "application/json",
+            "response_schema": schema,
+            "timeout": REQUEST_TIMEOUT_SECONDS,
+            "max_retries": 8,
             **settings,
         }
     )
 
 
 class ModelClient:
-    """Opens conversations with one model.
+    """Opens conversations with one Gemini model.
 
     settings go straight to the LangChain model, such as a test server's base_url.
     """
@@ -206,27 +185,15 @@ class ModelClient:
     def __init__(
         self, model: str, requests_per_minute: float | None = None, settings: dict | None = None
     ):
-        key = "GEMINI_API_KEY" if is_gemini(model) else "ANTHROPIC_API_KEY"
-        if not os.environ.get(key) and not (settings or {}).get("api_key"):
-            raise SystemExit(f"{model} needs {key}. Add it to .env.")
+        if not model.startswith("gemini-"):
+            raise SystemExit(f"{model} isn't a Gemini model. Only Gemini is set up.")
+        if not os.environ.get("GEMINI_API_KEY") and not (settings or {}).get("api_key"):
+            raise SystemExit(f"{model} needs GEMINI_API_KEY. Add it to .env.")
         self.model = model
         self._pacer = Pacer(requests_per_minute)
         self._settings = settings or {}
 
     def start(self, system: str, tools: list[dict], schema: dict, effort: str) -> Conversation:
         chat = chat_model(self.model, schema, effort, self._settings)
-        if is_gemini(self.model):
-            chat = chat.bind_tools([{"type": "function", "function": tool} for tool in tools])
-        else:
-            chat = chat.bind_tools(
-                [
-                    {
-                        "name": t["name"],
-                        "description": t["description"],
-                        "strict": True,
-                        "input_schema": t["parameters"],
-                    }
-                    for t in tools
-                ]
-            )
+        chat = chat.bind_tools([{"type": "function", "function": tool} for tool in tools])
         return LangChainConversation(chat, system, self._pacer)
