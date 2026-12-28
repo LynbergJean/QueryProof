@@ -290,18 +290,26 @@ def tried(difficulty, replies, choice="auto"):
 BROKEN = Reply(stopped="max_tokens", usage=Usage(100, 0, 0, 10))
 
 
-def test_a_failed_answer_is_tried_again_with_the_hardest_model():
+def test_a_cheap_models_failure_is_tried_again_with_the_standard_model():
     answer, clients = tried(
-        "simple", {"gemini-3.1-flash-lite": [BROKEN], "gemini-4-carbon": [final()]}
+        "simple", {"gemini-3.1-flash-lite": [BROKEN], "gemini-helium": [final()]}
     )
-    assert answer.status == "answered" and answer.model == "gemini-4-carbon"
+    assert answer.status == "answered" and answer.model == "gemini-helium"
     assert answer.retry.model == "gemini-3.1-flash-lite"
     assert answer.retry.reason == "The model stopped early: max_tokens."
-    assert clients["gemini-4-carbon"].asked == "How many flights were cancelled?"
+    assert clients["gemini-helium"].asked == "How many flights were cancelled?"
+    assert not hasattr(clients["gemini-4-carbon"], "asked")
     assert answer.usage == Usage(200, 0, 0, 20)
     assert answer.cost_usd == pytest.approx(
-        0.25 + (100 * 0.25 + 10 * 1.50) / 1e6 + (100 * 4.00 + 10 * 20.00) / 1e6
+        0.25 + (100 * 0.25 + 10 * 1.50) / 1e6 + (100 * 1.50 + 10 * 7.50) / 1e6
     )
+
+
+@pytest.mark.parametrize("difficulty", ["standard", "hard"])
+def test_a_strong_models_failure_is_tried_again_with_the_hardest(difficulty):
+    first = TIERS[difficulty]
+    answer, _ = tried(difficulty, {first: [BROKEN], "gemini-4-carbon": [final()]})
+    assert answer.model == "gemini-4-carbon" and answer.retry.model == first
 
 
 def test_a_query_that_fails_at_the_end_is_tried_again():
@@ -314,10 +322,10 @@ def test_the_retry_starts_the_question_over():
     answer, clients = tried(
         "light",
         {"gemini-3.5-flash-lite": [call(COUNT)] * MAX_TURNS + [call(COUNT)],
-         "gemini-4-carbon": [final()]},
+         "gemini-helium": [final()]},
     )
     assert answer.retry.reason == f"No answer after {MAX_TURNS} rounds of tools."
-    assert answer.status == "answered" and clients["gemini-4-carbon"].results == []
+    assert answer.status == "answered" and clients["gemini-helium"].results == []
 
 
 def test_the_hardest_model_is_tried_only_once():
