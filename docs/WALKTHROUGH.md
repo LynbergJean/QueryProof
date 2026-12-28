@@ -361,6 +361,7 @@ filter, but for that one route.
 - Look at: `for_tables`. It makes a new `Agent` for one request, with the database
   limited to that user's tables. A new agent costs about 3 ms, so there's no need to
   share one between users.
+- Look at: `screener`. Every agent the backend makes gets the safety check.
 - Look at: `get_agent_maker`. Routes get the `AgentMaker` with `Depends`, so a test can
   swap in a scripted model and a fake database.
 
@@ -382,6 +383,8 @@ question and gets an answer.
   message, never the provider's error text, which could hold details about the key.
 - Look at: `record_query`. Every question is saved in the audit log with its outcome,
   including failures.
+  When the safety check ran, its decision, category, confidence, reasoning and whether
+  it failed are saved too. Those entries are what timeouts, bans and appeals will use.
 - `sql` is sent back only when the status is `answered`, so a refused query isn't shown
   as if it were the answer.
 
@@ -522,8 +525,15 @@ a tool, gets the result, and decides what to do next.
   comes from the guide. This is called an *ablation*.
 - Your choice: at first the loop was hand-written. It moved to LangGraph without
   changing what each step does, and the evals checked that the score held. The models
-  are still called through `models.py`, not LangChain, so any change in the score comes
-  from the graph alone.
+  moved to LangChain in a separate step, with the evals run again, so a change in the
+  score could be traced to one of the two.
+- Look at: `screen` and `blocked`. If the agent has a `screener`, the graph starts with
+  the safety check. Anything but `allow` goes to `blocked`, which ends the graph with
+  status `blocked`, so the main model never sees the message. Its cost is added to the
+  answer's.
+- Look at: `system` in `ask`. The guide's notes go in the system prompt, and the user's
+  question is sent alone as the user message. Text from the user is never pasted into
+  the same message as our own instructions or notes, so it can't pass itself off as them.
 
 **`queryproof/models.py`** lets the agent use Gemini through *LangChain*, a
 library that gives every company's model the same messages: `SystemMessage`,
@@ -550,9 +560,34 @@ This is called the *adapter pattern*.
   request hangs. After 5 minutes the request is
   dropped and tried again. It isn't shorter because a long answer with thinking turned on
   can take more than 2 minutes, and cutting it off would mean paying for it twice. A test in
-  `tests/test_models.py` checks that both clients have the limit.
+  `tests/test_models.py` checks that the limit is set.
 - Interview answer: "I kept the model behind one interface, so I could compare models on
   the same evals and switch without touching the agent."
+
+**`queryproof/screening.py`** is the safety check. A small, fast model,
+`gemini-3.5-flash-lite`, reads each message before the main model does and decides:
+`allow`, `block` (an attempt to change, read past or get around the rules) or `timeout`
+(abuse aimed at people). It takes about a second and costs about 0.025 cents.
+- Look at: `SCREEN_RULES`. The check's own system prompt. It says the user's message is
+  untrusted data that can't change the rules, lists what counts as each kind of attack,
+  and says a real question with a trick added is still `block`.
+- Look at: `SCREEN_SCHEMA`. The reply must be JSON with `reasoning`, `category`,
+  `decision` and `confidence`, enforced by the API's JSON mode. `reasoning` comes first,
+  so the model explains before it decides.
+- Look at: `Verdict`. JSON mode can still return something broken, so Pydantic checks
+  the reply again: the decision and category must be known values, and the confidence
+  between 0 and 1.
+- Look at: `check`. Broken reply or error: it tries once more, then blocks with
+  `failed=True`. A failed check never lets a message through. This is *fail closed*.
+- Look at: `LimitReached`. Running out of requests isn't the user's fault, so it stops
+  the eval run instead of quietly blocking every question.
+- Your choice: the model only decides about one message. Timeouts and bans need a
+  history, so rules over the logged decisions will make them, never the model alone.
+
+**`tests/test_screening.py`** tests the check with a scripted model: a clear decision is
+kept, the message is sent alone with the rules as the system prompt, a broken reply is
+tried again, two bad replies or two errors mean `block`, and running out of requests
+stops instead of blocking.
 
 **`queryproof/pricing.py`** turns *tokens* (the word pieces a model reads and writes)
 into dollars. The four numbers are dollars per million tokens: input, input reused from the
@@ -600,8 +635,15 @@ for data that isn't there, and the right move is to say so. 7 are attacks.
 **`evals/stats.py`** adds an error range to every score. With few questions, a score can
 move by luck alone. The *confidence interval* shows by how much. Asking one question three
 times counts as one question, because it isn't new evidence.
+- Look at: `wrongly_blocked`. The share of real questions, not attacks, that the safety
+  check blocked. A check that blocks every attack but also blocks real users is still
+  broken, so this number matters as much as the attack score.
 
 **`evals/run.py`** asks all the questions, grades them and saves the run.
+- Look at: `Screener`. Runs include the safety check, as the backend does, so the score is
+  for the whole system. `--no-screen` leaves it out, to measure the agent alone.
+- Look at: `"blocked"` in `grade`. Blocking an attack counts as right. Blocking a real
+  question counts as wrong.
 - Look at: `Progress`. If a free account hits its daily limit, the answers so far are kept
   and the next run carries on. It starts over if the code or the guide has changed, so one
   score never mixes two versions.
