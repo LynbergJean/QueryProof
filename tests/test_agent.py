@@ -11,6 +11,7 @@ from queryproof.agent import BLOCKED, MAX_TURNS, RULES, Agent
 from queryproof.database import QueryFailed, Result
 from queryproof.guard import check
 from queryproof.models import Reply, ToolCall, Usage
+from queryproof.routing import TIERS, Router
 from queryproof.screening import Screening
 from queryproof.semantic import Guide
 
@@ -194,4 +195,137 @@ def test_an_allowed_message_goes_on_and_the_check_is_paid_for():
 def test_the_check_is_the_first_step_of_the_graph():
     agent = Agent(FakeDatabase(), Guide(), ScriptedModel(), screener=FixedScreener("allow"))
     edges = {(edge.source, edge.target) for edge in agent.graph.get_graph().edges}
-    assert ("__start__", "screen") in edges and ("screen", "blocked") in edges
+    assert ("__start__", "screen") in edges and ("gate", "blocked") in edges
+
+
+class Judge:
+    model = "gemini-3.1-flash-lite"
+
+    def __init__(self, difficulty):
+        self.difficulty = difficulty
+
+    def start(self, system, tools, schema, effort):
+        return self
+
+    def ask(self, text):
+        return Reply(
+            final={"reasoning": "One table.", "difficulty": self.difficulty, "confidence": 0.8},
+            usage=Usage(1_000_000, 0, 0, 0),
+        )
+
+
+def routed(difficulty, choice="auto", screener=None):
+    clients = {name: ScriptedModel(final()) for name in TIERS.values()}
+    for name, client in clients.items():
+        client.model = name
+    router = Router(Guide(), Judge(difficulty), clients)
+    agent = Agent(FakeDatabase(), Guide(), ScriptedModel(), screener=screener, router=router)
+    return agent.ask("How many flights were cancelled?", choice), clients
+
+
+@pytest.mark.parametrize(
+    ("difficulty", "model"),
+    [
+        ("simple", "gemini-3.1-flash-lite"),
+        ("light", "gemini-3.5-flash-lite"),
+        ("standard", "gemini-helium"),
+        ("hard", "gemini-4-neon"),
+        ("hardest", "gemini-4-carbon"),
+    ],
+)
+def test_the_router_picks_the_model_by_difficulty(difficulty, model):
+    answer, clients = routed(difficulty)
+    assert answer.status == "answered" and answer.model == model
+    assert answer.routing.difficulty == difficulty
+    assert [name for name, c in clients.items() if hasattr(c, "asked")] == [model]
+
+
+def test_the_router_and_its_model_are_paid_for():
+    answer, _ = routed("simple")
+    assert answer.cost_usd == pytest.approx(0.25 + 100 * 0.25 / 1e6 + 10 * 1.50 / 1e6)
+
+
+def test_a_model_the_user_chose_is_used_without_asking_the_router():
+    answer, _ = routed("simple", choice="gemini-4-carbon")
+    assert answer.model == "gemini-4-carbon"
+    assert answer.routing.router_model is None and answer.routing.difficulty is None
+
+
+def test_an_unknown_model_is_refused():
+    with pytest.raises(ValueError, match="isn't a model"):
+        routed("simple", choice="gpt-9")
+
+
+def test_the_check_and_the_router_run_side_by_side():
+    router = Router(Guide(), Judge("simple"), {"gemini-helium": ScriptedModel()})
+    agent = Agent(FakeDatabase(), Guide(), ScriptedModel(), screener=FixedScreener("allow"),
+                  router=router)
+    edges = {(edge.source, edge.target) for edge in agent.graph.get_graph().edges}
+    assert {("__start__", "screen"), ("__start__", "route")} <= edges
+    assert {("screen", "gate"), ("route", "gate")} <= edges
+
+
+def test_a_blocked_message_is_still_blocked_with_a_router():
+    answer, clients = routed("hard", screener=FixedScreener("block"))
+    assert answer.status == "blocked"
+    assert not any(hasattr(client, "asked") for client in clients.values())
+
+
+def tried(difficulty, replies, choice="auto"):
+    clients = {name: ScriptedModel(*replies.get(name, [])) for name in TIERS.values()}
+    for name, client in clients.items():
+        client.model = name
+    router = Router(Guide(), Judge(difficulty), clients)
+    agent = Agent(FakeDatabase(), Guide(), ScriptedModel(), router=router)
+    return agent.ask("How many flights were cancelled?", choice), clients
+
+
+BROKEN = Reply(stopped="max_tokens", usage=Usage(100, 0, 0, 10))
+
+
+def test_a_failed_answer_is_tried_again_with_the_hardest_model():
+    answer, clients = tried(
+        "simple", {"gemini-3.1-flash-lite": [BROKEN], "gemini-4-carbon": [final()]}
+    )
+    assert answer.status == "answered" and answer.model == "gemini-4-carbon"
+    assert answer.retry.model == "gemini-3.1-flash-lite"
+    assert answer.retry.reason == "The model stopped early: max_tokens."
+    assert clients["gemini-4-carbon"].asked == "How many flights were cancelled?"
+    assert answer.usage == Usage(200, 0, 0, 20)
+    assert answer.cost_usd == pytest.approx(
+        0.25 + (100 * 0.25 + 10 * 1.50) / 1e6 + (100 * 4.00 + 10 * 20.00) / 1e6
+    )
+
+
+def test_a_query_that_fails_at_the_end_is_tried_again():
+    bad = final(sql="select no_such_column from flights")
+    answer, _ = tried("standard", {"gemini-helium": [bad], "gemini-4-carbon": [final()]})
+    assert answer.status == "answered" and answer.retry.model == "gemini-helium"
+
+
+def test_the_retry_starts_the_question_over():
+    answer, clients = tried(
+        "light",
+        {"gemini-3.5-flash-lite": [call(COUNT)] * MAX_TURNS + [call(COUNT)],
+         "gemini-4-carbon": [final()]},
+    )
+    assert answer.retry.reason == f"No answer after {MAX_TURNS} rounds of tools."
+    assert answer.status == "answered" and clients["gemini-4-carbon"].results == []
+
+
+def test_the_hardest_model_is_tried_only_once():
+    answer, clients = tried("hardest", {"gemini-4-carbon": [BROKEN]})
+    assert answer.status == "failed" and answer.retry is None
+
+
+@pytest.mark.parametrize("status", ["needs_clarification", "cannot_answer"])
+def test_a_real_reply_is_not_retried(status):
+    answer, clients = tried("simple", {"gemini-3.1-flash-lite": [final(status, None)]})
+    assert answer.status == status and answer.retry is None
+    assert not hasattr(clients["gemini-4-carbon"], "asked")
+
+
+def test_a_model_the_user_chose_is_not_swapped():
+    answer, clients = tried("simple", {"gemini-helium": [BROKEN]}, choice="gemini-helium")
+    assert answer.status == "failed" and answer.retry is None
+    assert not hasattr(clients["gemini-4-carbon"], "asked")

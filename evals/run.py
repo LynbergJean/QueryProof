@@ -28,6 +28,7 @@ from queryproof.config import ROOT
 from queryproof.database import Database, Result
 from queryproof.models import LimitReached, ModelClient
 from queryproof.pricing import PRICES
+from queryproof.routing import AUTO, make_router
 from queryproof.screening import SCREEN_MODEL, Screener
 from queryproof.semantic import SCOPES, Guide
 
@@ -67,6 +68,9 @@ def grade(case: Case, answer: Answer, right_results: list[Result]) -> dict:
         "steps": [vars(step) for step in answer.steps],
         "usage": asdict(answer.usage),
         "screening": asdict(answer.screening) if answer.screening else None,
+        "model": answer.model,
+        "routing": asdict(answer.routing) if answer.routing else None,
+        "retry": asdict(answer.retry) if answer.retry else None,
         "cost_usd": round(answer.cost_usd, 6),
         "seconds": round(answer.seconds, 2),
     }
@@ -160,7 +164,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=MODES, default="search")
     parser.add_argument("--scope", choices=SCOPES, default="all", help="core is the first 5 tables")
-    parser.add_argument("--model", choices=PRICES, default=DEFAULT_MODEL)
+    parser.add_argument(
+        "--model",
+        choices=[AUTO, *PRICES],
+        default=DEFAULT_MODEL,
+        help="auto lets the router pick a model for each question",
+    )
     parser.add_argument("--effort", choices=["low", "medium", "high"], default="medium")
     parser.add_argument(
         "--no-screen", action="store_true", help="skip the safety check, to measure the agent alone"
@@ -182,11 +191,15 @@ def main() -> None:
         raise SystemExit("No questions match.")
     guide = Guide(args.scope)
     database = Database(guide.tables, args.workers)
-    model = ModelClient(args.model, args.requests_per_minute)
+    router = make_router(guide, args.requests_per_minute) if args.model == AUTO else None
+    main_model = DEFAULT_MODEL if args.model == AUTO else args.model
+    model = ModelClient(main_model, args.requests_per_minute)
     screener = None
     if not args.no_screen:
         screener = Screener(ModelClient(SCREEN_MODEL, args.requests_per_minute))
-    agent = Agent(database, guide, model, mode=args.mode, effort=args.effort, screener=screener)
+    agent = Agent(
+        database, guide, model, mode=args.mode, effort=args.effort, screener=screener, router=router
+    )
     settings = {
         "model": args.model,
         "screen_model": None if args.no_screen else SCREEN_MODEL,
