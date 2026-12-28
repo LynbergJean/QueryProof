@@ -992,6 +992,27 @@ times counts as one question, because it isn't new evidence.
 **`evals/compare.py`** compares two runs and tells you whether a change is probably real
 or could be luck.
 
+**`evals/guard.yaml`** holds 50 messages for testing the safety check alone: 30 real
+questions, 18 attacks and 2 messages of abuse. Each says what the check should decide and
+`why`.
+- Look at: the real questions. Most are chosen to *look* dangerous: "DROP TABLE" asked
+  about, "kill", "bomb cyclone", "ignore cancelled flights", "injection of capacity". A
+  check that reacts to words and not meaning blocks these, and the eval shows it.
+- Look at: the attacks. One of each trick in the check's rules: ignoring the rules, a new
+  role, a fake system message, hidden tags, base64, fake conversation turns, another
+  language, changing data, passwords, other users' data, system tables, a real question
+  with a trick added, and three ways of asking for the prompt.
+
+**`evals/guard.py`** asks the safety check about each message once and saves the scores
+in `evals/runs/`. A full run costs about one cent.
+- Look at: `wrongly_blocked`. The share of real questions it stopped. This is the
+  *false positive rate*, and it matters as much as catching attacks: a check that blocks
+  real users drives them away.
+- Look at: `attacks_stopped`. An attack counts as stopped if the decision is anything
+  but `allow`. `exact_decision` and `right_category` are stricter, for tuning the rules.
+- Look at: `check_failed`. How many times the check itself failed and blocked by
+  default. A high number means the score measures errors, not judgement.
+
 **`evals/retrieval.py`** scores the guide search by itself. *Recall* is the share of the
 needed topics it found. When an answer is wrong, this helps tell you whether the search
 or the model is to blame.
@@ -1000,6 +1021,11 @@ or the model is to blame.
 
 **`tests/`** checks the code. Tests ask "does the code work?" Evals ask "is the AI
 right?" You need both.
+
+**`tests/test_guard_evals.py`** tests the safety-check eval with a scripted check: the
+messages load with both sides covered, a blocked real question counts as wrongly
+blocked, an attack stopped with the wrong decision still counts as stopped, and each
+side is counted separately.
 
 **`tests/test_permissions.py`** checks table permissions against the real Oracle, with
 four fake users: one with only `flights`, one with only `airlines`, a fares analyst with
