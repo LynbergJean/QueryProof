@@ -221,6 +221,15 @@ address, and when.
 - Look at: `user_id`. It can be empty, for a failed sign-in with an email that has no
   account. `detail` then keeps the email that was tried. It never keeps a password.
 
+**`backend/app/models/appeals.py`** describes an appeal: what a paused or banned user
+writes to ask for the restriction to be lifted, and the admin's decision.
+- Look at: `restriction_id`, `kind` and `reason`. The appeal keeps a copy of what it is
+  about, so the admin sees it even after the restriction is lifted.
+- Look at: `status`. `open` until an admin decides, then `accepted` or `rejected`, with
+  the admin's `reply`, which the user sees.
+- `RestrictionShown` is what a user is told about their own restriction: the kind, the
+  reason and when it ends. Not who made it.
+
 **`backend/app/models/restrictions.py`** describes a pause or a ban on an account.
 - Look at: `kind`. A `pause` has an `until` time and ends by itself. A `ban` has none and
   lasts until an admin lifts it.
@@ -320,6 +329,13 @@ collection, like a `UserRepository` in Spring.
   see no tables until an admin gives it some.
 - Look at: `set_tables`. `upsert=True` makes the document the first time and replaces the
   list after that, so a user never has two lists.
+
+**`backend/app/repositories/appeals.py`** reads and writes the `appeals` collection.
+- Look at: the unique index on `restriction_id` (in `mongo_db.py`). One appeal for each
+  restriction. Two appeals sent at the same moment can't both get in, because MongoDB
+  refuses the second one, not just our code.
+- Look at: `decide`. It only matches an `open` appeal, in one step
+  (`find_one_and_update`), so two admins can't both decide the same appeal.
 
 **`backend/app/repositories/restrictions.py`** reads and writes the `restrictions`
 collection.
@@ -435,6 +451,15 @@ filter, but for that one route.
 - Look at: `get_agent_maker`. Routes get the `AgentMaker` with `Depends`, so a test can
   swap in a scripted model and a fake database.
 
+**`backend/app/routers/appeals.py`** lets a user see and appeal their own restriction.
+- Look at: no `check_not_restricted` here. These are the routes a restricted user must
+  still reach.
+- Look at: `GET /appeals/mine`. Their restriction, if one is in force, and their appeals
+  with the admins' replies.
+- Look at: `POST /appeals`. Only someone paused or banned can appeal (`409` otherwise),
+  once for each restriction (`409` again). The message goes through the input checks
+  and the action is logged as `appeal_sent`.
+
 **`backend/app/routers/schema_map.py`** holds the database map.
 - Look at: `FULL_MAP`. The saved map is read once, when the app starts. It never changes
   while the app runs, and users can't change it.
@@ -493,6 +518,10 @@ question and gets an answer.
   force. `404` if there's nothing to lift.
 - Look at: `GET /admin/users/{user_id}/restrictions`. Every pause and ban, newest first,
   lifted ones included.
+- Look at: `GET /admin/appeals`. The open appeals, oldest first, so none waits forever.
+- Look at: `POST /admin/appeals/{appeal_id}/decision`. Accept or reject with a reply.
+  Accepting lifts every restriction on the user. An appeal is decided once (`409` after
+  that), and each decision is logged as `appeal_decided`.
 - Look at: `GET /admin/map-feedback`. The open feedback on the map, newest first.
 
 **`tests/backend/`** checks the backend against the MongoDB from `docker compose`.
@@ -553,6 +582,10 @@ characters, no letters, too long once cleaned) is refused, and normal questions 
 accepted, including ones on two lines or in Spanish.
 - Look at: `test_an_ai_failure_is_502_and_logged`. The model raises an error, and the
   user gets `502` without the error's text.
+
+**`tests/backend/test_appeals.py`** checks appeals: a banned user sees why and appeals,
+only once, someone not restricted can't, hidden characters are refused, accepting lifts
+the ban, rejecting keeps it, an appeal is decided once, and only admins decide.
 
 **`tests/backend/test_admin.py`** checks the table permissions: a new user has none,
 names are cleaned, setting again replaces the list, unknown or blank names are refused,
