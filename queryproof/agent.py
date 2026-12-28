@@ -13,7 +13,7 @@ repeats our instructions is withheld.
 Each runs only if the agent has one. When both do, they run at the same time.
 
 If the model the router picked fails to answer, retry starts the question again,
-once, with the hardest model:
+once, with a stronger model (see escalate in routing.py):
 
   finish or give_up -> retry -> call_model -> ...
 
@@ -443,15 +443,14 @@ class Agent:
             and state.get("retry") is None
             and routing is not None
             and routing.difficulty is not None
-            and state["model"] != HARDEST
-            and HARDEST in self.router.clients
+            and escalate(state["model"]) in self.router.clients
         )
         return "retry" if can_retry else END
 
     def _retry(self, state: State) -> dict:
         return {
             "retry": Retry(state["model"], state["usage"], state["text"]),
-            "model": HARDEST,
+            "model": escalate(state["model"]),
             "messages": [],
             "decisions": {},
             "replaced": {},

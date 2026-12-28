@@ -3,7 +3,15 @@
 import pytest
 
 from queryproof.models import LimitReached, Reply, Usage
-from queryproof.routing import FALLBACK, ROUTE_MODEL, ROUTE_RULES, ROUTE_SCHEMA, TIERS, Router
+from queryproof.routing import (
+    FALLBACK,
+    ROUTE_MODEL,
+    ROUTE_RULES,
+    ROUTE_SCHEMA,
+    TIERS,
+    Router,
+    escalate,
+)
 from queryproof.semantic import Guide
 
 
@@ -82,3 +90,18 @@ def test_a_users_choice_skips_the_judge():
     judge = FakeJudge()
     routing = Router(Guide(), judge, {"gemini-4-carbon": object()}).choose("q", "gemini-4-carbon")
     assert routing.model == "gemini-4-carbon" and judge.started == []
+
+
+@pytest.mark.parametrize(
+    ("failed", "next_model"),
+    [
+        ("gemini-3.1-flash-lite", "gemini-helium"),
+        ("gemini-3.5-flash-lite", "gemini-helium"),
+        ("gemini-helium", "gemini-4-carbon"),
+        ("gemini-4-neon", "gemini-4-carbon"),
+        ("gemini-4-carbon", None),
+        ("gemini-unknown", None),
+    ],
+)
+def test_a_failure_goes_one_step_up_the_price_list(failed, next_model):
+    assert escalate(failed) == next_model

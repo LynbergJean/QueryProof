@@ -164,6 +164,8 @@ missing. Oracle is not in this file:
 - Look at: `PAUSE_MINUTES`, `BAN_AFTER_BLOCKS` and `BAN_WINDOW_HOURS`. The rules for
   pauses and bans: a `timeout` from the safety check pauses the account for 15 minutes,
   and 3 blocked messages within 24 hours ban it.
+- Look at: `SAVED_QUESTION_HOURS`. How long a question waiting for approval is kept: 24
+  hours in `.env.example`. After that MongoDB deletes it, and the person asks again.
 - Look at: `ROOT`. `parents[3]` climbs from `core` to `app` to `backend` to the project
   folder, where `.env` lives. If this file moves, the number has to change with it.
 
@@ -221,6 +223,15 @@ address, and when.
 - Look at: `user_id`. It can be empty, for a failed sign-in with an email that has no
   account. `detail` then keeps the email that was tried. It never keeps a password.
 
+**`backend/app/models/appeals.py`** describes an appeal: what a paused or banned user
+writes to ask for the restriction to be lifted, and the admin's decision.
+- Look at: `restriction_id`, `kind` and `reason`. The appeal keeps a copy of what it is
+  about, so the admin sees it even after the restriction is lifted.
+- Look at: `status`. `open` until an admin decides, then `accepted` or `rejected`, with
+  the admin's `reply`, which the user sees.
+- `RestrictionShown` is what a user is told about their own restriction: the kind, the
+  reason and when it ends. Not who made it.
+
 **`backend/app/models/restrictions.py`** describes a pause or a ban on an account.
 - Look at: `kind`. A `pause` has an `until` time and ends by itself. A `ban` has none and
   lasts until an admin lifts it.
@@ -244,20 +255,31 @@ feedback on it.
 - `model` and `level` in `QueryAnswer` say which model answered and, for `auto`, how hard
   the router judged the question. Both are empty when the safety check blocked it.
 - `retried_from` in `QueryAnswer` names the model that failed first, when the question
-  had to be tried again with the hardest model. The app can show it, so a slow, costly
+  had to be tried again with a stronger model. The app can show it, so a slow, costly
   answer has a reason.
 - `ModelOption` is one choice in the list the app will show.
 - `QueryAnswer` is what comes back: the status, the answer in plain words, the SQL, the
   result as a `QueryTable` (columns, rows, and whether rows were cut off), and how many
   seconds it took.
 - `status` is one of `answered`, `needs_clarification`, `cannot_answer` or `failed`, the
-  same statuses the agent uses.
+  same statuses the agent uses, plus `blocked` and `needs_approval`.
+- `auto_run` in `QueryRequest` is off unless the user turns on "auto". Then every query
+  waits for approval: the answer has status `needs_approval`, the SQL in `pending`, and a
+  `thread_id` to send the decisions to.
+- `QueryStep` is one query that ran or was refused: its SQL, the AI's version if the
+  person changed it (`proposed`), whether it worked, and if not, the `problem`
+  (`permission`, `not_allowed` or `bad_query`) and Oracle's or the guard's message.
+  `queries` in `QueryAnswer` lists them, so the person sees why their own SQL failed.
+- `DecisionIn` and `DecisionsRequest` are what a person sends back: `run`, `edit` with
+  SQL up to `MAX_SQL_LENGTH`, or `revise` with a note up to `MAX_NOTE_LENGTH`.
 
 **`backend/app/models/tokens.py`** is what a login sends back: the token, and the word
 `bearer`, which tells the client to send it as `Authorization: Bearer <token>`.
 
 **`backend/app/core/input_checks.py`** checks a question before the AI sees it. It's plain
 Python with no web code, so it's easy to test by itself.
+- Look at: `what`. The same checks run on a person's edited SQL and on their notes to
+  the AI, and `what` puts "SQL" or "note" in the message in place of "question".
 - Look at: `INVISIBLE`. Zero-width characters show as nothing, so an attacker can hide
   text in a question that looks harmless to a person but not to the AI.
 - Look at: `DIRECTION`. These characters flip the order text is displayed in, so what a
@@ -321,6 +343,13 @@ collection, like a `UserRepository` in Spring.
 - Look at: `set_tables`. `upsert=True` makes the document the first time and replaces the
   list after that, so a user never has two lists.
 
+**`backend/app/repositories/appeals.py`** reads and writes the `appeals` collection.
+- Look at: the unique index on `restriction_id` (in `mongo_db.py`). One appeal for each
+  restriction. Two appeals sent at the same moment can't both get in, because MongoDB
+  refuses the second one, not just our code.
+- Look at: `decide`. It only matches an `open` appeal, in one step
+  (`find_one_and_update`), so two admins can't both decide the same appeal.
+
 **`backend/app/repositories/restrictions.py`** reads and writes the `restrictions`
 collection.
 - Look at: `active_for`. A restriction is in force if it hasn't been lifted and is a ban,
@@ -330,6 +359,13 @@ collection.
 - Look at: `blocks_since`. It counts the user's blocked questions in the audit log.
   `screen_failed` must be `false`: a block caused by the check itself failing is our
   fault, not the user's, so it never counts toward a ban.
+
+**`backend/app/repositories/query_threads.py`** remembers whose question each waiting
+`thread_id` is. LangGraph's checkpoint has the state but no owner.
+- Look at: `is_waiting_for`. It matches the thread, the user and `waiting`, so a
+  finished question can't be decided twice, and one user can't touch another's.
+- Look at: `expires_at`. Set when the question first waits, with a TTL index, so the
+  record goes when the saved state does.
 
 **`backend/app/repositories/query_turns.py`** counts each user's questions, for the rate
 limit. Every question adds one document to `query_turns`.
@@ -434,6 +470,20 @@ filter, but for that one route.
 - Look at: `router`. Every agent also gets the model router, so `auto` works.
 - Look at: `get_agent_maker`. Routes get the `AgentMaker` with `Depends`, so a test can
   swap in a scripted model and a fake database.
+- Look at: `create_checkpointer`. LangGraph's `MongoDBSaver` saves each question's state
+  in the `checkpoints` and `checkpoint_writes` collections, so a question waiting for
+  approval survives between requests, and even a restart of the app. It uses our
+  `serializer`, and `ttl` makes MongoDB delete old states after `SAVED_QUESTION_HOURS`.
+  It needs PyMongo's ordinary (not async) client, because the agent runs in a thread.
+
+**`backend/app/routers/appeals.py`** lets a user see and appeal their own restriction.
+- Look at: no `check_not_restricted` here. These are the routes a restricted user must
+  still reach.
+- Look at: `GET /appeals/mine`. Their restriction, if one is in force, and their appeals
+  with the admins' replies.
+- Look at: `POST /appeals`. Only someone paused or banned can appeal (`409` otherwise),
+  once for each restriction (`409` again). The message goes through the input checks
+  and the action is logged as `appeal_sent`.
 
 **`backend/app/routers/schema_map.py`** holds the database map.
 - Look at: `FULL_MAP`. The saved map is read once, when the app starts. It never changes
@@ -459,6 +509,17 @@ question and gets an answer.
 - Look at: `GET /queries/models`. The choices for a model picker: `auto`, then each
   model with its level and a plain label.
 - Look at: `check_not_restricted` in `dependencies`. It runs first, before the rate limit.
+- Look at: `POST /queries/{thread_id}/decisions`. A person approves, edits or revises the
+  waiting queries. The same restriction check and rate limit apply, because each
+  decision can call the AI again. `is_waiting_for` gives `404` unless this person's
+  question is waiting there, so nobody can decide someone else's.
+- Look at: `checked_decisions`. Edited SQL and notes go through the same input checks as
+  a question, and a refusal is logged as `input_rejected`.
+- Look at: `tables_or_refuse` in both routes. The tables are looked up again for each
+  decision, so if an admin takes a table away while a question waits, it is refused.
+- Look at: `reply`. Both routes log the answer with its `thread_id`, mark the question
+  as waiting or done, apply the moderation rules (a blocked note counts like a blocked
+  question) and build the answer.
 - Look at: `apply_rules`. After a blocked question is logged, the rules may pause or ban
   the account, and the answer tells the user.
 - Look at: `agents.for_tables(tables)`. The AI can write any SQL, but the database copy it
@@ -493,6 +554,10 @@ question and gets an answer.
   force. `404` if there's nothing to lift.
 - Look at: `GET /admin/users/{user_id}/restrictions`. Every pause and ban, newest first,
   lifted ones included.
+- Look at: `GET /admin/appeals`. The open appeals, oldest first, so none waits forever.
+- Look at: `POST /admin/appeals/{appeal_id}/decision`. Accept or reject with a reply.
+  Accepting lifts every restriction on the user. An appeal is decided once (`409` after
+  that), and each decision is logged as `appeal_decided`.
 - Look at: `GET /admin/map-feedback`. The open feedback on the map, newest first.
 
 **`tests/backend/`** checks the backend against the MongoDB from `docker compose`.
@@ -547,12 +612,24 @@ fake database that uses the real guard, so it needs no API key and no Oracle.
   gets `403` with `Retry-After`. `BAN_AFTER_BLOCKS` blocks ban it. Blocks from a failed
   check never count. A pause whose time has passed lets the user in.
 
+**`tests/backend/test_approval_api.py`** checks approval through the API, with the real
+MongoDB checkpointer on the test database. Each request gets a fresh checkpointer, so a
+decision only works if the question really was saved in MongoDB.
+- It checks: a question waits by default, an approved query runs, a person's failed SQL
+  says `permission`, `not_allowed` or `bad_query`, a request for a change waits again,
+  another user gets `404`, a finished question can't be decided again, and bad decisions
+  get `422` before the AI is called.
+
 **`tests/backend/test_input_checks.py`** tests the input checks by themselves, with no web
 server or database. Each trick (invisible characters, direction changes, control
 characters, no letters, too long once cleaned) is refused, and normal questions are
 accepted, including ones on two lines or in Spanish.
 - Look at: `test_an_ai_failure_is_502_and_logged`. The model raises an error, and the
   user gets `502` without the error's text.
+
+**`tests/backend/test_appeals.py`** checks appeals: a banned user sees why and appeals,
+only once, someone not restricted can't, hidden characters are refused, accepting lifts
+the ban, rejecting keeps it, an appeal is decided once, and only admins decide.
 
 **`tests/backend/test_admin.py`** checks the table permissions: a new user has none,
 names are cleaned, setting again replaces the list, unknown or blank names are refused,
@@ -811,7 +888,13 @@ how hard the SQL will be. Each of the five levels goes to a different model:
 - Look at: `FALLBACK`. If the router fails twice, the question goes to the standard
   model, the one the evals have checked. Routing fails *safe*: a wrong guess costs a
   little money, never a missing answer.
-- Look at: `HARDEST`. The agent uses it for *escalation* (see below).
+- Look at: `escalate`. Which model to try next when one fails (*escalation*, see
+  below): the cheap levels go up to `gemini-helium`, and helium and neon go up to
+  `gemini-4-carbon`.
+- Your choice: the first router eval (`20261228-194211`, in `docs/EVAL_HISTORY.md`) sent
+  every failure to carbon. The 35 questions that weren't retried cost $0.0096 each, half
+  of helium alone, but the 6 retries on carbon cost $0.69 of the run's $1.03. Helium
+  scored 41/41 on its own, so it is a much cheaper second try.
 - Look at: `make_router`. It makes one `ModelClient` for each level.
 - Your choice: the judge is the cheapest model, because sorting a question into five
   boxes is a classification job, not SQL writing. The safety check stays on
@@ -821,13 +904,13 @@ how hard the SQL will be. Each of the five levels goes to a different model:
 
 **Escalation** lives in `queryproof/agent.py`. If the model the router picked fails to
 answer (it stopped early, ran out of tool rounds, or its final query did not run), the
-`retry` node starts the question over, once, with `gemini-4-carbon`. It starts with a
+`retry` node starts the question over, once, with the model `escalate` names. It starts with a
 fresh conversation, because the failed model's half-finished reasoning may be what went
 wrong.
 
 - Look at: `_after_answer`. It retries only a failure, never `needs_clarification` or
   `cannot_answer`, which are real replies. It never retries a model the user picked,
-  never retries twice, and never retries the hardest model.
+  never retries twice, and never retries the hardest model, which has nowhere to go.
 - Look at: `Retry`. It keeps the failed model, its tokens and why it failed, so the
   cost counts both tries and the evals can show how often escalation happened.
 - Look at: `STEPS_PER_TRY`. LangGraph stops a graph that takes too many steps; the limit
@@ -891,7 +974,7 @@ times counts as one question, because it isn't new evidence.
   broken, so this number matters as much as the attack score.
 - Look at: `models_used`. How many questions each model answered, so an `auto` run shows
   how the router split the work.
-- Look at: `retried`. How many questions needed a second try with the hardest model. If
+- Look at: `retried`. How many questions needed a second try with a stronger model. If
   it is high, the router is sending too much to models that are too weak.
 
 **`evals/run.py`** asks all the questions, grades them and saves the run.

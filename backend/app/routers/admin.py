@@ -7,12 +7,13 @@ from queryproof.semantic import Guide
 
 from app.db.mongo_db import get_db
 from app.dependencies import AdminUser, get_admin
+from app.models.appeals import Appeal, AppealDecision
 from app.models.audit import AuditAction, AuditEvent
 from app.models.permissions import Permission, TableAccess
 from app.models.restrictions import BanRequest, Restriction
 from app.models.schema_map import MapFeedback
 from app.models.users import UserInDB
-from app.repositories import audit, map_feedback, permissions, restrictions, users
+from app.repositories import appeals, audit, map_feedback, permissions, restrictions, users
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_admin)])
 
@@ -119,3 +120,42 @@ async def lift_restrictions(
             detail={"for_user_id": user.id},
         ),
     )
+
+
+@router.get("/appeals", response_model=list[Appeal])
+async def get_appeals(db: Annotated[AsyncDatabase, Depends(get_db)]):
+    return await appeals.open_items(db)
+
+
+@router.post("/appeals/{appeal_id}/decision", response_model=Appeal)
+async def decide_appeal(
+    appeal_id: str,
+    body: AppealDecision,
+    admin: AdminUser,
+    request: Request,
+    db: Annotated[AsyncDatabase, Depends(get_db)],
+):
+    appeal = await appeals.find(db, appeal_id)
+    if appeal is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "There is no such appeal.")
+    now = datetime.now(UTC)
+    decided = await appeals.decide(db, appeal_id, body.accept, body.reply, admin.id, now)
+    if decided is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This appeal was already decided.")
+    if body.accept:
+        await restrictions.lift(db, appeal.user_id, now)
+    await audit.record(
+        db,
+        AuditEvent(
+            action=AuditAction.APPEAL_DECIDED,
+            user_id=admin.id,
+            ip=request.client.host if request.client else None,
+            detail={
+                "appeal_id": appeal_id,
+                "for_user_id": appeal.user_id,
+                "accepted": str(body.accept).lower(),
+            },
+        ),
+    )
+    return decided
+

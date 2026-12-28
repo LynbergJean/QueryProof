@@ -5,19 +5,19 @@ DIRECTION = frozenset(chr(code) for code in [*range(0x202A, 0x202F), *range(0x20
 ALLOWED_CONTROL = frozenset("\n\t")
 
 
-def problem_with(question: str, max_length: int) -> str | None:
+def problem_with(question: str, max_length: int, what: str = "question") -> str | None:
     if any(char in INVISIBLE for char in question):
-        return "The question has invisible characters. Type it again without them."
+        return f"The {what} has invisible characters. Type it again without them."
     if any(char in DIRECTION for char in question):
-        return "The question has characters that change the text's direction. Remove them."
+        return f"The {what} has characters that change the text's direction. Remove them."
     if any(
         unicodedata.category(char) == "Cc" and char not in ALLOWED_CONTROL for char in question
     ):
-        return "The question has control characters. Remove them."
+        return f"The {what} has control characters. Remove them."
     if not any(char.isalpha() for char in question):
-        return "Write the question in words."
+        return f"Write the {what} in words."
     if len(clean(question)) > max_length:
-        return f"The question is too long. Keep it to {max_length} characters."
+        return f"The {what} is too long. Keep it to {max_length} characters."
     return None
 
 

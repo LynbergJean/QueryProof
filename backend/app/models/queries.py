@@ -4,11 +4,14 @@ from pydantic import BaseModel, Field, field_validator
 from queryproof.routing import AUTO, CHOICES
 
 MAX_QUESTION_LENGTH = 500
+MAX_SQL_LENGTH = 4000
+MAX_NOTE_LENGTH = 500
 
 
 class QueryRequest(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
     model: str = AUTO
+    auto_run: bool = False
 
     @field_validator("model")
     @classmethod
@@ -30,8 +33,19 @@ class QueryTable(BaseModel):
     truncated: bool
 
 
+class QueryStep(BaseModel):
+    sql: str
+    proposed: str | None = None
+    ok: bool
+    problem: Literal["permission", "not_allowed", "bad_query"] | None = None
+    error: str | None = None
+    approval: Literal["run", "edit", "revise"] | None = None
+
+
 class QueryAnswer(BaseModel):
-    status: Literal["answered", "needs_clarification", "cannot_answer", "failed", "blocked"]
+    status: Literal[
+        "answered", "needs_clarification", "cannot_answer", "failed", "blocked", "needs_approval"
+    ]
     answer: str
     sql: str | None
     table: QueryTable | None
@@ -39,3 +53,16 @@ class QueryAnswer(BaseModel):
     model: str | None = None
     level: str | None = None
     retried_from: str | None = None
+    thread_id: str | None = None
+    pending: list[str] = []
+    queries: list[QueryStep] = []
+
+
+class DecisionIn(BaseModel):
+    action: Literal["run", "edit", "revise"]
+    sql: str | None = Field(default=None, min_length=1, max_length=MAX_SQL_LENGTH)
+    note: str | None = Field(default=None, min_length=1, max_length=MAX_NOTE_LENGTH)
+
+
+class DecisionsRequest(BaseModel):
+    decisions: list[DecisionIn] = Field(min_length=1, max_length=10)

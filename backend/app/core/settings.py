@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     PAUSE_MINUTES: int
     BAN_AFTER_BLOCKS: int
     BAN_WINDOW_HOURS: int
+    SAVED_QUESTION_HOURS: int
 
 
 settings = Settings()
