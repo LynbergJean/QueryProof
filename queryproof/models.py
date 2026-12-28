@@ -69,6 +69,7 @@ class Reply:
 
 class Conversation(Protocol):
     waited: float
+    messages: list
 
     def ask(self, text: str) -> Reply: ...
     def answer_tools(self, results: list[ToolResult]) -> Reply: ...
@@ -103,12 +104,18 @@ def _read_final(text: str | None, required: set[str], usage: Usage) -> Reply:
 
 
 class LangChainConversation:
-    """One conversation with a model: the whole history is sent each time."""
+    """One conversation with a model: the whole history is sent each time.
 
-    def __init__(self, chat, system: str, required: set[str], pacer: Pacer):
+    messages is that history. It is plain data, so it can be saved and given back as
+    history to carry the conversation on later.
+    """
+
+    def __init__(
+        self, chat, system: str, required: set[str], pacer: Pacer, history: list | None = None
+    ):
         self._chat, self._pacer, self.waited = chat, pacer, 0.0
         self._required = required
-        self._messages: list = [SystemMessage(system)]
+        self.messages: list = list(history) if history else [SystemMessage(system)]
 
     def ask(self, text: str) -> Reply:
         return self._send([HumanMessage(text)])
@@ -127,13 +134,13 @@ class LangChainConversation:
         )
 
     def _send(self, messages: list) -> Reply:
-        self._messages += messages
+        self.messages += messages
         self.waited += self._pacer.wait()
         try:
-            response: AIMessage = self._chat.invoke(self._messages)
+            response: AIMessage = self._chat.invoke(self.messages)
         except ModelRateLimitError as error:
             raise LimitReached(str(error)) from error
-        self._messages.append(response)
+        self.messages.append(response)
         usage = to_usage(response.usage_metadata)
         if response.tool_calls:
             calls = [ToolCall(c["id"], c["name"], c["args"]) for c in response.tool_calls]
@@ -194,8 +201,16 @@ class ModelClient:
         self._pacer = Pacer(requests_per_minute)
         self._settings = settings or {}
 
-    def start(self, system: str, tools: list[dict], schema: dict, effort: str) -> Conversation:
+    def start(
+        self,
+        system: str,
+        tools: list[dict],
+        schema: dict,
+        effort: str,
+        history: list | None = None,
+    ) -> Conversation:
         chat = chat_model(self.model, schema, effort, self._settings)
         if tools:
             chat = chat.bind_tools([{"type": "function", "function": tool} for tool in tools])
-        return LangChainConversation(chat, system, set(schema["required"]), self._pacer)
+        required = set(schema["required"])
+        return LangChainConversation(chat, system, required, self._pacer, history)

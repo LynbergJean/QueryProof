@@ -5,9 +5,12 @@ made-up queries never count as answers. Whether the model writes good SQL is a
 different question, which only the evals can answer.
 """
 
-import pytest
+from dataclasses import dataclass
 
-from queryproof.agent import BLOCKED, MAX_TURNS, RULES, Agent
+import pytest
+from langgraph.checkpoint.memory import InMemorySaver
+
+from queryproof.agent import BLOCKED, MAX_TURNS, RULES, Agent, serializer
 from queryproof.database import QueryFailed, Result
 from queryproof.guard import check
 from queryproof.models import Reply, ToolCall, Usage
@@ -28,17 +31,20 @@ class ScriptedModel:
         self.replies = list(replies)
         self.results = []
 
-    def start(self, system, tools, schema, effort):
+    def start(self, system, tools, schema, effort, history=None):
         self.prompt = self.system = system
+        self.messages = list(history or [system])
         return self
 
     def ask(self, text):
         self.prompt += text
         self.asked = text
+        self.messages.append(text)
         return self.replies.pop(0)
 
     def answer_tools(self, results):
         self.results.append(results)
+        self.messages.append(results)
         return self.replies.pop(0)
 
 
@@ -329,3 +335,32 @@ def test_a_model_the_user_chose_is_not_swapped():
     answer, clients = tried("simple", {"gemini-helium": [BROKEN]}, choice="gemini-helium")
     assert answer.status == "failed" and answer.retry is None
     assert not hasattr(clients["gemini-4-carbon"], "asked")
+
+
+def test_the_whole_state_can_be_saved_and_read_back(monkeypatch):
+    monkeypatch.setenv("LANGGRAPH_STRICT_MSGPACK", "true")
+    saver = InMemorySaver(serde=serializer())
+    model = ScriptedModel(call(COUNT), final())
+    agent = Agent(FakeDatabase(), Guide(), model, checkpointer=saver)
+    answer = agent.ask("How many flights were cancelled?")
+    assert answer.status == "answered" and answer.thread_id
+    saved = agent.graph.get_state({"configurable": {"thread_id": answer.thread_id}}).values
+    assert saved["model"] == "gemini-helium" and saved["result"].rows == [(42,)]
+    assert saved["steps"] == answer.steps and saved["usage"] == answer.usage
+
+
+@dataclass
+class Stranger:
+    value: int
+
+
+def test_only_the_listed_types_come_back_from_a_checkpoint(monkeypatch):
+    monkeypatch.setenv("LANGGRAPH_STRICT_MSGPACK", "true")
+    assert isinstance(serializer().loads_typed(serializer().dumps_typed(Usage())), Usage)
+    back = serializer().loads_typed(serializer().dumps_typed(Stranger(1)))
+    assert not isinstance(back, Stranger)
+
+
+def test_without_a_checkpointer_nothing_is_saved():
+    answer, _, _ = ask(call(COUNT), final())
+    assert answer.thread_id is None

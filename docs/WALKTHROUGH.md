@@ -101,6 +101,10 @@ saved in `data/seed/`. You don't need to run it either.
 **`queryproof/database.py`** runs a checked query with a 30-second limit and a
 200-row limit. One bad query can't freeze the system or flood the AI with rows.
 
+- Look at: `__post_init__` in `Result`. A saved result comes back with each row as a
+  list, so it turns them back into tuples. Rows look the same whether they came from
+  Oracle or from a checkpoint.
+
 - Look at: `current_schema`. It lets a query say `flights` and not `queryproof.flights`,
   so the guard can refuse any name that includes a schema.
 - Look at: `limited_to`. It gives back a copy that shares the same connections but may
@@ -602,8 +606,18 @@ a tool, gets the result, and decides what to do next.
   `finish` checks the final answer and `give_up` stops after `MAX_TURNS` rounds. The
   *edges* say which step comes next. `_next_step` picks the edge after each model reply.
 - Look at: `State`. Everything the steps know is kept in one dictionary. Each node
-  returns only what it changed, and LangGraph merges that in. Later this state can be
-  saved, which is how sessions and "approve the SQL first" will work.
+  returns only what it changed, and LangGraph merges that in. The state holds only plain
+  data: the conversation is its list of `messages`, and the model is its name in
+  `model`, looked up in `clients` when it is needed. Live objects, like an open
+  connection to Google, can't be saved, and the state has to be, for sessions and for
+  "approve the SQL first".
+- Look at: `checkpointer`. Give the agent one and LangGraph saves the state after every
+  step, under the answer's `thread_id`. Without one, nothing is saved.
+- Look at: `serializer` and `SAVED_TYPES`. A *serializer* turns the state into bytes and
+  back. When it reads a checkpoint back it could rebuild any class the bytes name, so a
+  changed checkpoint could make the code build something dangerous. It may rebuild only
+  the types in `SAVED_TYPES`. LangGraph warns about any other type and will soon refuse
+  them; the tests turn that refusal on now with `LANGGRAPH_STRICT_MSGPACK`.
 - Look at: `recursion_limit`. LangGraph stops a graph after 25 steps by default. One
   round of tools is two steps, so the limit is set to fit `MAX_TURNS` rounds.
 - If a query fails, the error goes back to the model so it can try again.
@@ -635,6 +649,9 @@ library that gives every company's model the same messages: `SystemMessage`,
 This is called the *adapter pattern*.
 - Look at: `Reply`. It is everything the agent knows about a model, so `agent.py` never
   mentions a company.
+- Look at: `messages` and `history`. A conversation's messages are plain LangChain
+  messages, which can be saved. Pass them back as `history` to `start` and the
+  conversation carries on where it stopped.
 - Look at: how each reply is sent back whole. Models return their *reasoning* in a sealed
   form, and it only works if it goes back unchanged.
 - Look at: `store=False`. It asks Google not to keep the conversation on its servers.

@@ -15,7 +15,9 @@ once, with the hardest model:
 
   finish or give_up -> retry -> call_model -> ...
 
-Every step is kept in the state, so a wrong answer can be traced to its cause.
+Every step is kept in the state, so a wrong answer can be traced to its cause. The
+state is plain data: the conversation is its list of messages, and the model is its
+name. So LangGraph can save it with a checkpointer and carry on later.
 
 The mode decides how the model learns about the database. Everything else is the
 same, so comparing modes shows what the guide is worth:
@@ -26,15 +28,18 @@ same, so comparing modes shows what the guide is worth:
 """
 
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, TypedDict
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
 
 from .database import Database, QueryFailed, Result
 from .guard import UnsafeQuery
-from .models import Conversation, ModelClient, Reply, ToolCall, ToolResult, Usage
+from .models import ModelClient, Reply, ToolCall, ToolResult, Usage
 from .pricing import cost
 from .retrieval import Retriever
 from .routing import AUTO, HARDEST, Router, Routing
@@ -132,7 +137,6 @@ class Retry:
     model: str
     usage: Usage
     reason: str
-    waited: float = 0.0
 
 
 @dataclass
@@ -150,6 +154,7 @@ class Answer:
     screening: Screening | None = None
     routing: Routing | None = None
     retry: Retry | None = None
+    thread_id: str | None = None
     cost_usd: float = 0.0
     seconds: float = 0.0
 
@@ -174,9 +179,29 @@ def show(result: Result) -> str:
     return "\n".join(lines)
 
 
+SAVED_TYPES = [
+    ("queryproof.agent", "Step"),
+    ("queryproof.agent", "Retry"),
+    ("queryproof.database", "Result"),
+    ("queryproof.models", "Reply"),
+    ("queryproof.models", "ToolCall"),
+    ("queryproof.models", "ToolResult"),
+    ("queryproof.models", "Usage"),
+    ("queryproof.routing", "Routing"),
+    ("queryproof.screening", "Screening"),
+]
+
+
+def serializer() -> JsonPlusSerializer:
+    """Turns the state into bytes for a checkpointer, and back. Only SAVED_TYPES can come
+    back as objects, so a changed checkpoint can't make the code build anything else."""
+    return JsonPlusSerializer(allowed_msgpack_modules=SAVED_TYPES)
+
+
 class State(TypedDict, total=False):
-    conversation: Conversation | None
-    client: ModelClient
+    messages: list
+    model: str
+    waited: float
     system: str
     choice: str
     routing: Routing | None
@@ -205,12 +230,15 @@ class Agent:
         effort: str = "medium",
         screener: Screener | None = None,
         router: Router | None = None,
+        checkpointer: BaseCheckpointSaver | None = None,
     ):
         self.database = database
         self.screener = screener
         self.router = router
         self.guide = guide
         self.model = model
+        self.clients = {model.model: model, **(router.clients if router else {})}
+        self.checkpointer = checkpointer
         self.mode = mode
         self.effort = effort
         self.retriever = Retriever(guide)
@@ -260,7 +288,7 @@ class Agent:
             graph.add_edge("retry", "call_model")
             for step in ("finish", "give_up"):
                 graph.add_conditional_edges(step, self._after_answer, ["retry", END])
-        return graph.compile()
+        return graph.compile(checkpointer=self.checkpointer)
 
     def ask(self, question: str, choice: str = AUTO) -> Answer:
         if choice != AUTO and (self.router is None or choice not in self.router.clients):
@@ -273,10 +301,15 @@ class Agent:
             answer.topics = [topic.name for topic in topics]
             notes = "\n\n".join(topic.render() for topic in topics)
             system = f"{system}\n\nNotes from the guide that may help:\n\n{notes}"
+        config = {"recursion_limit": 2 * STEPS_PER_TRY + 4}
+        if self.checkpointer is not None:
+            answer.thread_id = str(uuid.uuid4())
+            config["configurable"] = {"thread_id": answer.thread_id}
         state = self.graph.invoke(
             {
-                "conversation": None,
-                "client": self.model,
+                "messages": [],
+                "model": self.model.model,
+                "waited": 0.0,
                 "system": system,
                 "choice": choice,
                 "retry": None,
@@ -287,14 +320,14 @@ class Agent:
                 "steps": [],
                 "results": {},
             },
-            {"recursion_limit": 2 * STEPS_PER_TRY + 4},
+            config,
         )
         answer.status, answer.text = state.get("status", "failed"), state["text"]
         answer.sql, answer.result = state.get("sql"), state.get("result")
         answer.steps, answer.usage = state["steps"], state["usage"]
         answer.screening, answer.routing = state.get("screening"), state.get("routing")
         answer.retry = state.get("retry")
-        answer.model = state["client"].model
+        answer.model = state["model"]
         answer.cost_usd = cost(answer.model, answer.usage)
         if answer.retry is not None:
             answer.usage += answer.retry.usage
@@ -303,10 +336,7 @@ class Agent:
             answer.cost_usd += cost(answer.screening.model, answer.screening.usage)
         if answer.routing is not None and answer.routing.router_model:
             answer.cost_usd += cost(answer.routing.router_model, answer.routing.usage)
-        conversation = state.get("conversation")
-        waited = conversation.waited if conversation is not None else 0.0
-        waited += answer.retry.waited if answer.retry is not None else 0.0
-        answer.seconds = time.perf_counter() - started - waited
+        answer.seconds = time.perf_counter() - started - state["waited"]
         return answer
 
     def _screen(self, state: State) -> dict:
@@ -314,7 +344,7 @@ class Agent:
 
     def _route(self, state: State) -> dict:
         routing = self.router.choose(state["prompt"], state["choice"])
-        return {"routing": routing, "client": self.router.client_for(routing.model)}
+        return {"routing": routing, "model": routing.model}
 
     def _after_screen(self, state: State) -> str:
         screening = state.get("screening")
@@ -327,23 +357,16 @@ class Agent:
             and state.get("retry") is None
             and routing is not None
             and routing.difficulty is not None
-            and state["client"].model != HARDEST
+            and state["model"] != HARDEST
             and HARDEST in self.router.clients
         )
         return "retry" if can_retry else END
 
     def _retry(self, state: State) -> dict:
-        conversation = state.get("conversation")
-        retry = Retry(
-            state["client"].model,
-            state["usage"],
-            state["text"],
-            conversation.waited if conversation is not None else 0.0,
-        )
         return {
-            "retry": retry,
-            "client": self.router.client_for(HARDEST),
-            "conversation": None,
+            "retry": Retry(state["model"], state["usage"], state["text"]),
+            "model": HARDEST,
+            "messages": [],
             "outputs": None,
             "tool_rounds": 0,
             "usage": Usage(),
@@ -357,16 +380,17 @@ class Agent:
         return {"status": "blocked", "text": BLOCKED}
 
     def _call_model(self, state: State) -> dict:
-        conversation, outputs = state["conversation"], state["outputs"]
-        if conversation is None:
-            conversation = state["client"].start(
-                state["system"], self.tools, ANSWER_SCHEMA, self.effort
-            )
-            reply = conversation.ask(state["prompt"])
+        history = state["messages"]
+        conversation = self.clients[state["model"]].start(
+            state["system"], self.tools, ANSWER_SCHEMA, self.effort, history
+        )
+        if history:
+            reply = conversation.answer_tools(state["outputs"])
         else:
-            reply = conversation.answer_tools(outputs)
+            reply = conversation.ask(state["prompt"])
         return {
-            "conversation": conversation,
+            "messages": conversation.messages,
+            "waited": state["waited"] + conversation.waited,
             "reply": reply,
             "usage": state["usage"] + reply.usage,
         }
