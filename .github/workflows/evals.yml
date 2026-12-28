@@ -2,7 +2,7 @@ name: Evals
 
 on:
   pull_request:
-    paths: ["queryproof/**", "!queryproof/api/**", "semantic/**", "evals/**", "db/**"]
+    paths: ["queryproof/**", "!queryproof/api/**", "semantic/**", "evals/**", "!evals/runs/**", "db/**"]
   workflow_dispatch:
     inputs:
       split:
