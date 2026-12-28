@@ -24,7 +24,7 @@ export function LoginPage({ onSignedIn }: { onSignedIn: (token: string) => void 
     <main className="login">
       <form onSubmit={submit} className="login-card">
         <h1>QueryProof</h1>
-        <p className="muted">Sign in to see the map of your tables.</p>
+        <p className="muted">Sign in to ask questions about US air travel.</p>
         <label>
           Email
           <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
