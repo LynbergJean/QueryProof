@@ -6,14 +6,14 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from pymongo.asynchronous.database import AsyncDatabase
 
-from app.core import input_checks
+from app.core import input_checks, moderation
 from app.core.security import InvalidToken, read_access_token
 from app.core.settings import settings
 from app.db.mongo_db import get_db
 from app.models.audit import AuditAction, AuditEvent
 from app.models.queries import MAX_QUESTION_LENGTH, QueryRequest
 from app.models.users import UserInDB
-from app.repositories import audit, query_turns, users
+from app.repositories import audit, query_turns, restrictions, users
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
@@ -47,6 +47,17 @@ async def get_admin(user: CurrentUser) -> UserInDB:
 
 
 AdminUser = Annotated[UserInDB, Depends(get_admin)]
+
+
+async def check_not_restricted(
+    user: CurrentUser, db: Annotated[AsyncDatabase, Depends(get_db)]
+) -> None:
+    restriction = await restrictions.active_for(db, user.id, datetime.now(UTC))
+    if restriction is None:
+        return
+    message, wait = moderation.refusal(restriction)
+    headers = {"Retry-After": str(wait)} if wait else None
+    raise HTTPException(status.HTTP_403_FORBIDDEN, message, headers=headers)
 
 
 async def check_query_limit(
