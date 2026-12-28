@@ -1,14 +1,14 @@
-"""The router must pick a tier, pass on a user's choice, and fall back to the proven model."""
+"""The router must pick a level, pass on a user's choice, and fall back to the proven model."""
 
 import pytest
 
 from queryproof.models import LimitReached, Reply, Usage
-from queryproof.routing import FALLBACK, ROUTE_RULES, ROUTE_SCHEMA, TIERS, Router
+from queryproof.routing import FALLBACK, ROUTE_MODEL, ROUTE_RULES, ROUTE_SCHEMA, TIERS, Router
 from queryproof.semantic import Guide
 
 
 class FakeJudge:
-    model = "gemini-3.5-flash-lite"
+    model = ROUTE_MODEL
 
     def __init__(self, *replies):
         self.replies, self.started = list(replies), []
@@ -33,10 +33,17 @@ def router(*replies):
     return Router(Guide(), FakeJudge(*replies), {model: object() for model in TIERS.values()})
 
 
-def test_a_judgement_picks_its_tier():
-    routing = router(judged("hard")).choose("Which route lost the most money?")
-    assert routing.model == TIERS["hard"] and routing.difficulty == "hard"
+@pytest.mark.parametrize("difficulty", list(TIERS))
+def test_a_judgement_picks_its_level(difficulty):
+    routing = router(judged(difficulty)).choose("Which route lost the most money?")
+    assert routing.model == TIERS[difficulty] and routing.difficulty == difficulty
     assert routing.confidence == 0.7 and not routing.failed
+
+
+def test_the_levels_go_from_cheapest_to_most_capable():
+    assert list(TIERS) == ["simple", "light", "standard", "hard", "hardest"]
+    assert TIERS["simple"] == ROUTE_MODEL and TIERS[FALLBACK] == "gemini-helium"
+    assert TIERS["hardest"] == "gemini-4-carbon"
 
 
 def test_the_router_sees_the_tables_but_never_the_answer_tools():
@@ -48,8 +55,8 @@ def test_the_router_sees_the_tables_but_never_the_answer_tools():
 
 
 def test_a_bad_reply_is_tried_again():
-    routing = router(Reply(stopped="broken", usage=Usage(10, 0, 0, 5)), judged("easy")).choose("q")
-    assert routing.difficulty == "easy" and routing.usage == Usage(20, 0, 0, 10)
+    routing = router(Reply(stopped="broken", usage=Usage(10, 0, 0, 5)), judged("simple")).choose("q")
+    assert routing.difficulty == "simple" and routing.usage == Usage(20, 0, 0, 10)
 
 
 @pytest.mark.parametrize("bad", [None, {"difficulty": "extreme"}, {"reasoning": "x"}])

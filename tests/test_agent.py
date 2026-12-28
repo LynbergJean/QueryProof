@@ -11,7 +11,7 @@ from queryproof.agent import BLOCKED, MAX_TURNS, RULES, Agent
 from queryproof.database import QueryFailed, Result
 from queryproof.guard import check
 from queryproof.models import Reply, ToolCall, Usage
-from queryproof.routing import Router
+from queryproof.routing import TIERS, Router
 from queryproof.screening import Screening
 from queryproof.semantic import Guide
 
@@ -199,7 +199,7 @@ def test_the_check_is_the_first_step_of_the_graph():
 
 
 class Judge:
-    model = "gemini-3.5-flash-lite"
+    model = "gemini-3.1-flash-lite"
 
     def __init__(self, difficulty):
         self.difficulty = difficulty
@@ -215,10 +215,7 @@ class Judge:
 
 
 def routed(difficulty, choice="auto", screener=None):
-    clients = {
-        name: ScriptedModel(final()) for name in
-        ("gemini-3.1-flash-lite", "gemini-helium", "gemini-4-carbon")
-    }
+    clients = {name: ScriptedModel(final()) for name in TIERS.values()}
     for name, client in clients.items():
         client.model = name
     router = Router(Guide(), Judge(difficulty), clients)
@@ -228,7 +225,13 @@ def routed(difficulty, choice="auto", screener=None):
 
 @pytest.mark.parametrize(
     ("difficulty", "model"),
-    [("easy", "gemini-3.1-flash-lite"), ("medium", "gemini-helium"), ("hard", "gemini-4-carbon")],
+    [
+        ("simple", "gemini-3.1-flash-lite"),
+        ("light", "gemini-3.5-flash-lite"),
+        ("standard", "gemini-helium"),
+        ("hard", "gemini-4-neon"),
+        ("hardest", "gemini-4-carbon"),
+    ],
 )
 def test_the_router_picks_the_model_by_difficulty(difficulty, model):
     answer, clients = routed(difficulty)
@@ -238,23 +241,23 @@ def test_the_router_picks_the_model_by_difficulty(difficulty, model):
 
 
 def test_the_router_and_its_model_are_paid_for():
-    answer, _ = routed("easy")
-    assert answer.cost_usd == pytest.approx(0.30 + 100 * 0.25 / 1e6 + 10 * 1.50 / 1e6)
+    answer, _ = routed("simple")
+    assert answer.cost_usd == pytest.approx(0.25 + 100 * 0.25 / 1e6 + 10 * 1.50 / 1e6)
 
 
 def test_a_model_the_user_chose_is_used_without_asking_the_router():
-    answer, _ = routed("easy", choice="gemini-4-carbon")
+    answer, _ = routed("simple", choice="gemini-4-carbon")
     assert answer.model == "gemini-4-carbon"
     assert answer.routing.router_model is None and answer.routing.difficulty is None
 
 
 def test_an_unknown_model_is_refused():
     with pytest.raises(ValueError, match="isn't a model"):
-        routed("easy", choice="gpt-9")
+        routed("simple", choice="gpt-9")
 
 
 def test_the_check_and_the_router_run_side_by_side():
-    router = Router(Guide(), Judge("easy"), {"gemini-helium": ScriptedModel()})
+    router = Router(Guide(), Judge("simple"), {"gemini-helium": ScriptedModel()})
     agent = Agent(FakeDatabase(), Guide(), ScriptedModel(), screener=FixedScreener("allow"),
                   router=router)
     edges = {(edge.source, edge.target) for edge in agent.graph.get_graph().edges}
