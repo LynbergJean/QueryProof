@@ -18,6 +18,8 @@ class AuditAction(StrEnum):
     USER_PAUSED = "user_paused"
     USER_BANNED = "user_banned"
     USER_UNBANNED = "user_unbanned"
+    APPEAL_SENT = "appeal_sent"
+    APPEAL_DECIDED = "appeal_decided"
 
 
 class AuditEvent(BaseModel):

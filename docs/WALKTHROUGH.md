@@ -43,6 +43,10 @@ government: passengers, ticket prices, fuel, profits, staff, fleets and lost bag
 what was changed and what is missing. Use it when someone asks "where did that number come
 from?"
 
+**`docs/EVAL_HISTORY.md`** lists every saved eval run next to the change it tested, and
+says what that change did to the scores. Use it when someone asks "how do you know that
+change didn't break anything?" Add a row each time a run is saved.
+
 **`db/indexes.sql`** adds *indexes*. They work like the index of a book: Oracle can
 jump to the matching rows and skip the rest. They are built after the load because
 that is faster.
@@ -235,6 +239,15 @@ address, and when.
 question, answer, SQL, status and model), the `tokens` it has used, and `carried_from`
 and `carried_to`, which link a chat to the one it carried on from or into.
 
+**`backend/app/models/appeals.py`** describes an appeal: what a paused or banned user
+writes to ask for the restriction to be lifted, and the admin's decision.
+- Look at: `restriction_id`, `kind` and `reason`. The appeal keeps a copy of what it is
+  about, so the admin sees it even after the restriction is lifted.
+- Look at: `status`. `open` until an admin decides, then `accepted` or `rejected`, with
+  the admin's `reply`, which the user sees.
+- `RestrictionShown` is what a user is told about their own restriction: the kind, the
+  reason and when it ends. Not who made it.
+
 **`backend/app/models/restrictions.py`** describes a pause or a ban on an account.
 - Look at: `kind`. A `pause` has an `until` time and ends by itself. A `ban` has none and
   lasts until an admin lifts it.
@@ -258,7 +271,7 @@ feedback on it.
 - `model` and `level` in `QueryAnswer` say which model answered and, for `auto`, how hard
   the router judged the question. Both are empty when the safety check blocked it.
 - `retried_from` in `QueryAnswer` names the model that failed first, when the question
-  had to be tried again with the hardest model. The app can show it, so a slow, costly
+  had to be tried again with a stronger model. The app can show it, so a slow, costly
   answer has a reason.
 - `ModelOption` is one choice in the list the app will show.
 - `QueryAnswer` is what comes back: the status, the answer in plain words, the SQL, the
@@ -353,6 +366,13 @@ gives the open ones to an admin, newest first.
 includes the user's id, so a chat is only ever found by its owner.
 - Look at: `add_turn`. It adds the turn and its tokens and moves `updated_at` in one
   update, so the chat list stays in order.
+
+**`backend/app/repositories/appeals.py`** reads and writes the `appeals` collection.
+- Look at: the unique index on `restriction_id` (in `mongo_db.py`). One appeal for each
+  restriction. Two appeals sent at the same moment can't both get in, because MongoDB
+  refuses the second one, not just our code.
+- Look at: `decide`. It only matches an `open` appeal, in one step
+  (`find_one_and_update`), so two admins can't both decide the same appeal.
 
 **`backend/app/repositories/restrictions.py`** reads and writes the `restrictions`
 collection.
@@ -484,6 +504,15 @@ filter, but for that one route.
 first, open one, rename it (with the input checks) and delete it. Another user's chat is
 `404`.
 
+**`backend/app/routers/appeals.py`** lets a user see and appeal their own restriction.
+- Look at: no `check_not_restricted` here. These are the routes a restricted user must
+  still reach.
+- Look at: `GET /appeals/mine`. Their restriction, if one is in force, and their appeals
+  with the admins' replies.
+- Look at: `POST /appeals`. Only someone paused or banned can appeal (`409` otherwise),
+  once for each restriction (`409` again). The message goes through the input checks
+  and the action is logged as `appeal_sent`.
+
 **`backend/app/routers/schema_map.py`** holds the database map.
 - Look at: `FULL_MAP`. The saved map is read once, when the app starts. It never changes
   while the app runs, and users can't change it.
@@ -565,6 +594,10 @@ question and gets an answer.
   force. `404` if there's nothing to lift.
 - Look at: `GET /admin/users/{user_id}/restrictions`. Every pause and ban, newest first,
   lifted ones included.
+- Look at: `GET /admin/appeals`. The open appeals, oldest first, so none waits forever.
+- Look at: `POST /admin/appeals/{appeal_id}/decision`. Accept or reject with a reply.
+  Accepting lifts every restriction on the user. An appeal is decided once (`409` after
+  that), and each decision is logged as `appeal_decided`.
 - Look at: `GET /admin/map-feedback`. The open feedback on the map, newest first.
 - Look at: `GET /admin/query-issues` and `POST /admin/query-issues/{issue_id}/review`.
   The failed and changed queries, and the admin's decision on each.
@@ -646,6 +679,10 @@ characters, no letters, too long once cleaned) is refused, and normal questions 
 accepted, including ones on two lines or in Spanish.
 - Look at: `test_an_ai_failure_is_502_and_logged`. The model raises an error, and the
   user gets `502` without the error's text.
+
+**`tests/backend/test_appeals.py`** checks appeals: a banned user sees why and appeals,
+only once, someone not restricted can't, hidden characters are refused, accepting lifts
+the ban, rejecting keeps it, an appeal is decided once, and only admins decide.
 
 **`tests/backend/test_admin.py`** checks the table permissions: a new user has none,
 names are cleaned, setting again replaces the list, unknown or blank names are refused,
@@ -898,7 +935,13 @@ how hard the SQL will be. Each of the five levels goes to a different model:
 - Look at: `FALLBACK`. If the router fails twice, the question goes to the standard
   model, the one the evals have checked. Routing fails *safe*: a wrong guess costs a
   little money, never a missing answer.
-- Look at: `HARDEST`. The agent uses it for *escalation* (see below).
+- Look at: `escalate`. Which model to try next when one fails (*escalation*, see
+  below): the cheap levels go up to `gemini-helium`, and helium and neon go up to
+  `gemini-4-carbon`.
+- Your choice: the first router eval (`20261228-194211`, in `docs/EVAL_HISTORY.md`) sent
+  every failure to carbon. The 35 questions that weren't retried cost $0.0096 each, half
+  of helium alone, but the 6 retries on carbon cost $0.69 of the run's $1.03. Helium
+  scored 41/41 on its own, so it is a much cheaper second try.
 - Look at: `make_router`. It makes one `ModelClient` for each level.
 - Your choice: the judge is the cheapest model, because sorting a question into five
   boxes is a classification job, not SQL writing. The safety check stays on
@@ -908,13 +951,13 @@ how hard the SQL will be. Each of the five levels goes to a different model:
 
 **Escalation** lives in `queryproof/agent.py`. If the model the router picked fails to
 answer (it stopped early, ran out of tool rounds, or its final query did not run), the
-`retry` node starts the question over, once, with `gemini-4-carbon`. It starts with a
+`retry` node starts the question over, once, with the model `escalate` names. It starts with a
 fresh conversation, because the failed model's half-finished reasoning may be what went
 wrong.
 
 - Look at: `_after_answer`. It retries only a failure, never `needs_clarification` or
   `cannot_answer`, which are real replies. It never retries a model the user picked,
-  never retries twice, and never retries the hardest model.
+  never retries twice, and never retries the hardest model, which has nowhere to go.
 - Look at: `Retry`. It keeps the failed model, its tokens and why it failed, so the
   cost counts both tries and the evals can show how often escalation happened.
 - Look at: `STEPS_PER_TRY`. LangGraph stops a graph that takes too many steps; the limit
@@ -978,7 +1021,7 @@ times counts as one question, because it isn't new evidence.
   broken, so this number matters as much as the attack score.
 - Look at: `models_used`. How many questions each model answered, so an `auto` run shows
   how the router split the work.
-- Look at: `retried`. How many questions needed a second try with the hardest model. If
+- Look at: `retried`. How many questions needed a second try with a stronger model. If
   it is high, the router is sending too much to models that are too weak.
 
 **`evals/run.py`** asks all the questions, grades them and saves the run.
