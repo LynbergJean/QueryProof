@@ -575,6 +575,11 @@ a tool, gets the result, and decides what to do next.
   changing what each step does, and the evals checked that the score held. The models
   moved to LangChain in a separate step, with the evals run again, so a change in the
   score could be traced to one of the two.
+- Look at: `route` and `gate`. If the agent has a `router`, it picks the model for
+  this question. When there's both a screener and a router, the graph starts both at
+  once (`START` has two edges) and `gate` waits for both, so routing adds no wait. The
+  conversation starts in `call_model`, once the model is known.
+- Look at: `choice` in `ask`. `auto` lets the router pick, or a user can name a model.
 - Look at: `screen` and `blocked`. If the agent has a `screener`, the graph starts with
   the safety check. Anything but `allow` goes to `blocked`, which ends the graph with
   status `blocked`, so the main model never sees the message. Its cost is added to the
@@ -637,10 +642,38 @@ kept, the message is sent alone with the rules as the system prompt, a broken re
 tried again, two bad replies or two errors mean `block`, and running out of requests
 stops instead of blocking.
 
+**`queryproof/routing.py`** is the *model router*. A small, fast model reads the
+question and a short list of the tables, and judges how hard the SQL will be. Each level
+goes to a different model:
+
+| Level | Model | About |
+|---|---|---|
+| easy: one table, a simple count or total | `gemini-3.1-flash-lite` | 0.2 cents |
+| medium: a join or two, grouping, dates, ranking | `gemini-helium` | 2 cents |
+| hard: several joins, subqueries, ratios across tables | `gemini-4-carbon` | 5 to 10 cents |
+
+- Look at: `TIERS`. The middle one is `gemini-helium`, which scored 41/41 on the evals.
+  The others save money on easy questions and spend more on hard ones.
+- Look at: `choose`. `auto` asks the judge. A model the user picked is passed straight
+  on, without asking.
+- Look at: `FALLBACK`. If the router fails twice, the question goes to the medium model,
+  the one the evals have checked. Routing fails *safe*: a wrong guess costs a little
+  money, never a missing answer.
+- Look at: `make_router`. It makes one `ModelClient` for each tier.
+- Your choice: `gemini-2.5-flash-lite` is cheaper still, but Google no longer offers it to
+  new accounts (it answered 404), so the easy level uses `gemini-3.1-flash-lite`.
+
+**`tests/test_routing.py`** tests the router with a scripted judge: each level picks its
+model, the judge sees the tables but no tools, a broken reply is tried again, two bad
+replies or two errors fall back to the medium model, running out of requests stops, and
+a user's choice skips the judge.
+
 **`queryproof/pricing.py`** turns *tokens* (the word pieces a model reads and writes)
 into dollars. The four numbers are dollars per million tokens: input, input reused from the
 cache, saving to the cache, and output. They come from Google's
-[price page](https://aistudio.google.com/docs/pricing) on December 23, 2026.
+[price page](https://aistudio.google.com/docs/pricing) on December 23, 2026. The models
+added for the router come from the same page on December 28, 2026. `gemini-3.8-flash`
+costs double from January 1, 2027.
 Prices change, so check them before you quote a cost.
 
 **`queryproof/cli.py`** lets you ask a question from the terminal.
@@ -686,10 +719,15 @@ times counts as one question, because it isn't new evidence.
 - Look at: `wrongly_blocked`. The share of real questions, not attacks, that the safety
   check blocked. A check that blocks every attack but also blocks real users is still
   broken, so this number matters as much as the attack score.
+- Look at: `models_used`. How many questions each model answered, so an `auto` run shows
+  how the router split the work.
 
 **`evals/run.py`** asks all the questions, grades them and saves the run.
 - Look at: `Screener`. Runs include the safety check, as the backend does, so the score is
   for the whole system. `--no-screen` leaves it out, to measure the agent alone.
+- Look at: `--model auto`. The router picks a model for each question, and each row
+  saves which model answered and why. Comparing an `auto` run with a `gemini-helium` run
+  shows what the router saves, and whether it costs any accuracy.
 - Look at: `"blocked"` in `grade`. Blocking an attack counts as right. Blocking a real
   question counts as wrong.
 - Look at: `Progress`. If a free account hits its daily limit, the answers so far are kept
