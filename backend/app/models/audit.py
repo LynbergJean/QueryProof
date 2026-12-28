@@ -14,6 +14,7 @@ class AuditAction(StrEnum):
     QUERY = "query"
     RATE_LIMITED = "rate_limited"
     INPUT_REJECTED = "input_rejected"
+    MAP_FEEDBACK = "map_feedback"
 
 
 class AuditEvent(BaseModel):
