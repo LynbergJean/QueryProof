@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     BAN_AFTER_BLOCKS: int
     BAN_WINDOW_HOURS: int
     SAVED_QUESTION_HOURS: int
+    SESSION_TOKEN_LIMIT: int
 
 
 settings = Settings()

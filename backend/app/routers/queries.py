@@ -7,6 +7,7 @@ from pymongo.asynchronous.database import AsyncDatabase
 from queryproof.agent import Answer, Decision, Step
 from queryproof.routing import AUTO, TIERS
 from queryproof.screening import Screening
+from queryproof.sessions import Turn, context, fallback_title, plain_summary
 
 from app.core.agents import AgentMaker, get_agent_maker
 from app.db.mongo_db import get_db
@@ -20,6 +21,7 @@ from app.dependencies import (
 )
 from app.models.audit import AuditAction, AuditEvent
 from app.models.query_issues import QueryIssue
+from app.models.sessions import Session, SessionTurn
 from app.models.queries import (
     MAX_NOTE_LENGTH,
     MAX_SQL_LENGTH,
@@ -30,7 +32,7 @@ from app.models.queries import (
     QueryStep,
     QueryTable,
 )
-from app.repositories import audit, permissions, query_issues, query_threads
+from app.repositories import audit, permissions, query_issues, query_threads, sessions
 
 router = APIRouter(prefix="/queries", tags=["queries"])
 
@@ -136,8 +138,63 @@ async def log_issues(db: AsyncDatabase, user_id: str, answer: Answer) -> None:
     await query_issues.add_many(db, issues_in(answer, user_id, answer.steps[done:]))
 
 
+CONTEXT_STATUSES = ("answered", "needs_clarification", "cannot_answer")
+
+
+def turns_of(session: Session | None) -> list[Turn]:
+    """The turns worth giving as context: real replies, not blocked or failed ones."""
+    if session is None:
+        return []
+    return [
+        Turn(turn.question, turn.answer, turn.sql)
+        for turn in session.turns
+        if turn.status in CONTEXT_STATUSES
+    ]
+
+
+async def session_for(
+    db: AsyncDatabase, agents: AgentMaker, user_id: str, session_id: str | None
+) -> tuple[Session | None, bool]:
+    """The chat this question goes in, and whether it just carried over to a new one.
+
+    None means a new chat, made once the question is answered, so it can be named."""
+    if session_id is None:
+        return None, False
+    session = await sessions.find(db, session_id, user_id)
+    if session is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "There is no such chat.")
+    if session.tokens < settings.SESSION_TOKEN_LIMIT:
+        return session, False
+    turns = turns_of(session)
+    if agents.helper is not None:
+        summary = await run_in_threadpool(agents.helper.summarize, turns, session.summary)
+    else:
+        summary = plain_summary(turns)
+    carried = await sessions.create(
+        db,
+        Session(user_id=user_id, title=session.title, summary=summary, carried_from=session.id),
+    )
+    await sessions.carried_to(db, session.id, carried.id)
+    return carried, True
+
+
+async def new_session(
+    db: AsyncDatabase, agents: AgentMaker, user_id: str, answer: Answer
+) -> Session:
+    if answer.status == "blocked" or agents.helper is None:
+        title = fallback_title(answer.question)
+    else:
+        title = await run_in_threadpool(agents.helper.name, answer.question)
+    return await sessions.create(db, Session(user_id=user_id, title=title))
+
+
 async def reply(
-    db: AsyncDatabase, user_id: str, ip: str | None, answer: Answer
+    db: AsyncDatabase,
+    user_id: str,
+    ip: str | None,
+    answer: Answer,
+    session: Session | None = None,
+    carried_over: bool = False,
 ) -> QueryAnswer:
     """Log the answer, apply the moderation rules and turn it into the API's answer."""
     used = answer.model if answer.status != "blocked" else None
@@ -154,10 +211,26 @@ async def reply(
         answer.thread_id,
     )
     await log_issues(db, user_id, answer)
+    session_id = session.id if session else None
+    if session_id is not None and answer.status != "needs_approval":
+        turn = SessionTurn(
+            question=answer.question,
+            answer=answer.text,
+            sql=answer.sql if answer.status == "answered" else None,
+            status=answer.status,
+            model=used,
+        )
+        tokens = sum(vars(answer.usage).values())
+        await sessions.add_turn(db, session_id, turn, tokens, datetime.now(UTC))
     if answer.thread_id is not None:
         if answer.status == "needs_approval":
             await query_threads.keep(
-                db, answer.thread_id, user_id, datetime.now(UTC), settings.SAVED_QUESTION_HOURS
+                db,
+                answer.thread_id,
+                user_id,
+                datetime.now(UTC),
+                settings.SAVED_QUESTION_HOURS,
+                session_id,
             )
         else:
             await query_threads.done(db, answer.thread_id)
@@ -198,6 +271,9 @@ async def reply(
         thread_id=answer.thread_id if answer.status == "needs_approval" else None,
         pending=answer.pending,
         queries=queries,
+        session_id=session_id,
+        session_title=session.title if session else None,
+        carried_over=carried_over,
     )
 
 
@@ -216,14 +292,20 @@ async def ask(
 ):
     agent = agents.for_tables(await tables_or_refuse(db, user.id))
     ip = request.client.host if request.client else None
+    session, carried_over = await session_for(db, agents, user.id, query.session_id)
+    earlier = context(turns_of(session), session.summary if session else None)
     try:
-        answer = await run_in_threadpool(agent.ask, question, query.model, query.auto_run)
+        answer = await run_in_threadpool(
+            agent.ask, question, query.model, query.auto_run, earlier
+        )
     except Exception:
         await record_query(db, user.id, ip, question, "error")
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY, "The AI service didn't answer. Try again later."
         )
-    return await reply(db, user.id, ip, answer)
+    if session is None:
+        session = await new_session(db, agents, user.id, answer)
+    return await reply(db, user.id, ip, answer, session, carried_over)
 
 
 async def checked_decisions(
@@ -285,4 +367,6 @@ async def decide(
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY, "The AI service didn't answer. Try again later."
         )
-    return await reply(db, user.id, ip, answer)
+    session_id = await query_threads.session_of(db, thread_id)
+    session = await sessions.find(db, session_id, user.id) if session_id else None
+    return await reply(db, user.id, ip, answer, session)

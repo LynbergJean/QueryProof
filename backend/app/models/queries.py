@@ -12,6 +12,7 @@ class QueryRequest(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_LENGTH)
     model: str = AUTO
     auto_run: bool = False
+    session_id: str | None = None
 
     @field_validator("model")
     @classmethod
@@ -56,6 +57,9 @@ class QueryAnswer(BaseModel):
     thread_id: str | None = None
     pending: list[str] = []
     queries: list[QueryStep] = []
+    session_id: str | None = None
+    session_title: str | None = None
+    carried_over: bool = False
 
 
 class DecisionIn(BaseModel):

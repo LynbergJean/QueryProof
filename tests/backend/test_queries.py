@@ -126,6 +126,7 @@ async def test_an_answer_comes_back_with_its_table(api, db, make_user, give_tabl
     assert response.status_code == 200
     body = response.json()
     assert 0 <= body.pop("seconds") < 5
+    assert body.pop("session_id")
     assert body == {
         "status": "answered",
         "answer": "There were 42.",
@@ -140,6 +141,8 @@ async def test_an_answer_comes_back_with_its_table(api, db, make_user, give_tabl
             {"sql": COUNT, "proposed": None, "ok": True, "problem": None, "error": None,
              "approval": None}
         ],
+        "session_title": "How many flights were there?",
+        "carried_over": False,
     }
     assert oracle.limited.tables == ["flights"]
     event = await db.audit_logs.find_one({"action": "query"})
