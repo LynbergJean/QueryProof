@@ -1,13 +1,18 @@
-"""The model router: a small, fast model judges how hard a question is to answer in SQL,
+"""The model router: the cheapest model judges how hard a question is to answer in SQL,
 and picks the model that answers it.
 
-  easy    one table, a simple filter, count or total     cheap model
-  medium  a join or two, grouping, dates, ranking        the proven default
-  hard    several joins, subqueries, ratios across tables, careful definitions
-                                                         the most capable model
+  simple    one table, a plain lookup, count or total          gemini-3.1-flash-lite
+  light     one table with grouping, dates or a top-N list,    gemini-3.5-flash-lite
+            or one plain join
+  standard  two or three tables, grouping, dates, ranking      gemini-helium
+  hard      four or more tables, subqueries, window functions, gemini-4-neon
+            ratios across tables, comparing periods
+  hardest   several hard steps at once, or a term that must    gemini-4-carbon
+            be defined carefully first
 
 A user can also name a model, and then the router only passes it on. If the router
-fails, the question goes to the medium model, which the evals have checked.
+fails, the question goes to the standard model, which the evals have checked. If a
+model the router picked fails to answer, the agent tries once more with the hardest.
 """
 
 from dataclasses import dataclass
@@ -16,34 +21,40 @@ from typing import Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from .models import LimitReached, ModelClient, Usage
-from .screening import SCREEN_MODEL
 from .semantic import Guide
 
-ROUTE_MODEL = SCREEN_MODEL
+ROUTE_MODEL = "gemini-3.1-flash-lite"
 AUTO = "auto"
 ATTEMPTS = 2
 
-Difficulty = Literal["easy", "medium", "hard"]
+Difficulty = Literal["simple", "light", "standard", "hard", "hardest"]
 TIERS: dict[str, str] = {
-    "easy": "gemini-3.1-flash-lite",
-    "medium": "gemini-helium",
-    "hard": "gemini-4-carbon",
+    "simple": "gemini-3.1-flash-lite",
+    "light": "gemini-3.5-flash-lite",
+    "standard": "gemini-helium",
+    "hard": "gemini-4-neon",
+    "hardest": "gemini-4-carbon",
 }
-FALLBACK: Difficulty = "medium"
+FALLBACK: Difficulty = "standard"
+HARDEST = TIERS["hardest"]
 CHOICES = (AUTO, *TIERS.values())
 
 ROUTE_RULES = """\
 You judge how hard it is to answer a question about a database by writing Oracle SQL.
 You never answer the question. Reply with JSON in the given schema.
 
-- easy: one table, with a simple filter, count, total, average, minimum or maximum.
-- medium: a join of two or three tables, grouping, date logic, ranking or a top-N list.
+- simple: one table, with a plain filter, count, total, average, minimum or maximum.
+- light: one table with grouping, a date range or a top-N list, or a single plain join.
+- standard: two or three tables joined, with grouping, date logic or ranking.
 - hard: four or more tables, subqueries or window functions, ratios or shares that
-  combine tables, comparisons across time periods, or a business term that must be
-  defined carefully before it can be counted.
+  combine tables, or comparisons across time periods.
+- hardest: several of the hard steps in one question, steps that each depend on the
+  one before, or a business term that must be defined carefully before it can be
+  counted.
 
 If the question is vague, judge the most likely meaning. If it is not about the data
-at all, it is easy: the answer is that the data can't answer it.
+at all, it is simple: the answer is that the data can't answer it. When torn between
+two levels, pick the higher one.
 
 reasoning: one short sentence naming the tables and steps you expect.
 confidence: from 0 to 1, how sure you are.
