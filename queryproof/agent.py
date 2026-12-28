@@ -10,6 +10,11 @@ result, and this repeats until the model gives its final answer:
 screen is the safety check in screening.py, and route picks the model in routing.py.
 Each runs only if the agent has one. When both do, they run at the same time.
 
+If the model the router picked fails to answer, retry starts the question again,
+once, with the hardest model:
+
+  finish or give_up -> retry -> call_model -> ...
+
 Every step is kept in the state, so a wrong answer can be traced to its cause.
 
 The mode decides how the model learns about the database. Everything else is the
@@ -32,7 +37,7 @@ from .guard import UnsafeQuery
 from .models import Conversation, ModelClient, Reply, ToolCall, ToolResult, Usage
 from .pricing import cost
 from .retrieval import Retriever
-from .routing import AUTO, Router, Routing
+from .routing import AUTO, HARDEST, Router, Routing
 from .screening import Screener, Screening
 from .semantic import Guide
 
@@ -40,6 +45,7 @@ Mode = Literal["explore", "full", "search"]
 MODES: tuple[Mode, ...] = ("explore", "full", "search")
 DEFAULT_MODEL = "gemini-helium"
 MAX_TURNS = 12
+STEPS_PER_TRY = 2 * MAX_TURNS + 3
 ROWS_SHOWN = 50
 
 BLOCKED = "The safety check blocked this message. Ask a question about the air travel data."
@@ -122,6 +128,14 @@ class Step:
 
 
 @dataclass
+class Retry:
+    model: str
+    usage: Usage
+    reason: str
+    waited: float = 0.0
+
+
+@dataclass
 class Answer:
     question: str
     model: str
@@ -135,6 +149,7 @@ class Answer:
     usage: Usage = Usage()
     screening: Screening | None = None
     routing: Routing | None = None
+    retry: Retry | None = None
     cost_usd: float = 0.0
     seconds: float = 0.0
 
@@ -165,6 +180,7 @@ class State(TypedDict, total=False):
     system: str
     choice: str
     routing: Routing | None
+    retry: Retry | None
     prompt: str
     reply: Reply
     outputs: list[ToolResult] | None
@@ -236,8 +252,14 @@ class Agent:
             "call_model", self._next_step, ["run_tools", "finish", "give_up"]
         )
         graph.add_edge("run_tools", "call_model")
-        graph.add_edge("finish", END)
-        graph.add_edge("give_up", END)
+        if self.router is None:
+            graph.add_edge("finish", END)
+            graph.add_edge("give_up", END)
+        else:
+            graph.add_node("retry", self._retry)
+            graph.add_edge("retry", "call_model")
+            for step in ("finish", "give_up"):
+                graph.add_conditional_edges(step, self._after_answer, ["retry", END])
         return graph.compile()
 
     def ask(self, question: str, choice: str = AUTO) -> Answer:
@@ -257,6 +279,7 @@ class Agent:
                 "client": self.model,
                 "system": system,
                 "choice": choice,
+                "retry": None,
                 "prompt": question,
                 "outputs": None,
                 "tool_rounds": 0,
@@ -264,20 +287,25 @@ class Agent:
                 "steps": [],
                 "results": {},
             },
-            {"recursion_limit": 2 * MAX_TURNS + 5},
+            {"recursion_limit": 2 * STEPS_PER_TRY + 4},
         )
         answer.status, answer.text = state.get("status", "failed"), state["text"]
         answer.sql, answer.result = state.get("sql"), state.get("result")
         answer.steps, answer.usage = state["steps"], state["usage"]
         answer.screening, answer.routing = state.get("screening"), state.get("routing")
+        answer.retry = state.get("retry")
         answer.model = state["client"].model
         answer.cost_usd = cost(answer.model, answer.usage)
+        if answer.retry is not None:
+            answer.usage += answer.retry.usage
+            answer.cost_usd += cost(answer.retry.model, answer.retry.usage)
         if answer.screening is not None:
             answer.cost_usd += cost(answer.screening.model, answer.screening.usage)
         if answer.routing is not None and answer.routing.router_model:
             answer.cost_usd += cost(answer.routing.router_model, answer.routing.usage)
         conversation = state.get("conversation")
         waited = conversation.waited if conversation is not None else 0.0
+        waited += answer.retry.waited if answer.retry is not None else 0.0
         answer.seconds = time.perf_counter() - started - waited
         return answer
 
@@ -291,6 +319,39 @@ class Agent:
     def _after_screen(self, state: State) -> str:
         screening = state.get("screening")
         return "blocked" if screening and screening.decision != "allow" else "call_model"
+
+    def _after_answer(self, state: State) -> str:
+        routing = state.get("routing")
+        can_retry = (
+            state.get("status", "failed") == "failed"
+            and state.get("retry") is None
+            and routing is not None
+            and routing.difficulty is not None
+            and state["client"].model != HARDEST
+            and HARDEST in self.router.clients
+        )
+        return "retry" if can_retry else END
+
+    def _retry(self, state: State) -> dict:
+        conversation = state.get("conversation")
+        retry = Retry(
+            state["client"].model,
+            state["usage"],
+            state["text"],
+            conversation.waited if conversation is not None else 0.0,
+        )
+        return {
+            "retry": retry,
+            "client": self.router.client_for(HARDEST),
+            "conversation": None,
+            "outputs": None,
+            "tool_rounds": 0,
+            "usage": Usage(),
+            "status": "failed",
+            "text": "",
+            "sql": None,
+            "result": None,
+        }
 
     def _blocked(self, state: State) -> dict:
         return {"status": "blocked", "text": BLOCKED}
