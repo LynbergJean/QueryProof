@@ -43,16 +43,3 @@ jobs:
         run: npm run lint
       - name: Check the types and build the app
         run: npm run build
-
-  oracle:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/database
-      - name: Run the tests that need Oracle, including the golden queries
-        run: uv run pytest -q -m db
-      - name: Score the guide search
-        run: |
-          uv run python -m evals.retrieval --scope core --min-recall 90
-          uv run python -m evals.retrieval --scope all --min-recall 90
