@@ -1,9 +1,13 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
+from bson import ObjectId
 from queryproof.database import Database, Result
 from queryproof.models import Reply, ToolCall, Usage
 from queryproof.semantic import Guide
 
 from app.core.agents import AgentMaker, get_agent_maker
+from app.core.settings import settings
 from app.main import app
 
 pytestmark = [pytest.mark.mongo, pytest.mark.anyio]
@@ -77,10 +81,13 @@ def script(oracle):
 
 @pytest.fixture
 def give_tables(api, make_user):
+    admin = {}
+
     async def give(user_id, tables):
-        _, admin_headers = await make_user("admin@example.com", is_admin=True)
+        if not admin:
+            _, admin["headers"] = await make_user("admin@example.com", is_admin=True)
         url = f"/admin/users/{user_id}/tables"
-        response = await api.put(url, json={"tables": tables}, headers=admin_headers)
+        response = await api.put(url, json={"tables": tables}, headers=admin["headers"])
         assert response.status_code == 200
 
     return give
@@ -205,3 +212,57 @@ async def test_the_ai_is_told_access_denied_and_can_say_so(api, make_user, give_
     body = (await ask(api, headers)).json()
     assert told == ["Access denied: this account can't read FLIGHTS. It can read AIRLINES."]
     assert body["status"] == "cannot_answer"
+
+
+async def use_up_the_limit(api, headers, script):
+    for _ in range(settings.QUERY_LIMIT):
+        script.append(final())
+        assert (await ask(api, headers)).status_code == 200
+
+
+async def test_too_many_questions_are_refused_before_the_ai_runs(
+    api, db, make_user, give_tables, script
+):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["flights"])
+    await use_up_the_limit(api, headers, script)
+    response = await ask(api, headers)
+    assert response.status_code == 429
+    wait = int(response.headers["Retry-After"])
+    assert 1 <= wait <= settings.QUERY_LIMIT_SECONDS
+    assert response.json() == {"detail": f"Too many questions. Try again in {wait} seconds."}
+    event = await db.audit_logs.find_one({"action": "rate_limited"})
+    assert str(event["user_id"]) == user_id and event["detail"] == {"wait_seconds": str(wait)}
+
+
+async def test_refused_questions_do_not_count(api, db, make_user, give_tables, script):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["flights"])
+    await use_up_the_limit(api, headers, script)
+    for _ in range(3):
+        assert (await ask(api, headers)).status_code == 429
+    assert await db.query_turns.count_documents({}) == settings.QUERY_LIMIT
+
+
+async def test_questions_older_than_the_window_do_not_count(
+    api, db, make_user, give_tables, script
+):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["flights"])
+    old = datetime.now(UTC) - timedelta(seconds=settings.QUERY_LIMIT_SECONDS + 1)
+    await db.query_turns.insert_many(
+        [{"user_id": ObjectId(user_id), "at": old, "expires_at": old} for _ in range(10)]
+    )
+    script.append(final())
+    assert (await ask(api, headers)).status_code == 200
+
+
+async def test_each_user_has_their_own_limit(api, make_user, give_tables, script):
+    first_id, first = await make_user("first@example.com")
+    second_id, second = await make_user("second@example.com")
+    await give_tables(first_id, ["flights"])
+    await give_tables(second_id, ["flights"])
+    await use_up_the_limit(api, first, script)
+    assert (await ask(api, first)).status_code == 429
+    script.append(final())
+    assert (await ask(api, second)).status_code == 200
