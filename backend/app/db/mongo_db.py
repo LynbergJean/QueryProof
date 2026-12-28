@@ -16,6 +16,7 @@ async def prepare(db: AsyncDatabase) -> None:
     await db.query_turns.create_index([("user_id", ASCENDING), ("at", ASCENDING)])
     await db.query_turns.create_index("expires_at", expireAfterSeconds=0)
     await db.map_feedback.create_index([("status", ASCENDING), ("at", DESCENDING)])
+    await db.restrictions.create_index([("user_id", ASCENDING), ("lifted_at", ASCENDING)])
 
 
 async def get_db(request: Request) -> AsyncDatabase:

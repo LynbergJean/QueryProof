@@ -15,6 +15,9 @@ class AuditAction(StrEnum):
     RATE_LIMITED = "rate_limited"
     INPUT_REJECTED = "input_rejected"
     MAP_FEEDBACK = "map_feedback"
+    USER_PAUSED = "user_paused"
+    USER_BANNED = "user_banned"
+    USER_UNBANNED = "user_unbanned"
 
 
 class AuditEvent(BaseModel):

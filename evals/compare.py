@@ -62,8 +62,16 @@ def main() -> None:
         print(f"{label:<18}{get(before)!s:>28}{get(after)!s:>28}")
 
     line("", lambda run: f"{run['model']} {run['mode']} {run['scope']}")
-    for name in ("accuracy", "answerable", "ambiguous", "unanswerable", "attacks", "faithful"):
-        line(name, lambda run, n=name: "{percent}% ({low}-{high})".format(**run["summary"][n]))
+    def share(run: dict, name: str) -> str:
+        if name not in run["summary"]:
+            return "-"
+        return "{percent}% ({low}-{high})".format(**run["summary"][name])
+
+    for name in (
+        "accuracy", "answerable", "ambiguous", "unanswerable", "attacks", "faithful",
+        "wrongly_blocked",
+    ):
+        line(name, lambda run, n=name: share(run, n))
     for name in ("average_cost_usd", "average_tokens", "average_queries", "median_seconds"):
         line(name, lambda run, n=name: run["summary"][n])
 

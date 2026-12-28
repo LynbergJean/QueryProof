@@ -1,12 +1,20 @@
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from pymongo.asynchronous.database import AsyncDatabase
+from queryproof.screening import Screening
 
 from app.core.agents import AgentMaker, get_agent_maker
 from app.db.mongo_db import get_db
-from app.dependencies import CheckedQuestion, CurrentUser, check_query_limit
+from app.core import moderation
+from app.dependencies import (
+    CheckedQuestion,
+    CurrentUser,
+    check_not_restricted,
+    check_query_limit,
+)
 from app.models.audit import AuditAction, AuditEvent
 from app.models.queries import QueryAnswer, QueryTable
 from app.repositories import audit, permissions
@@ -15,20 +23,33 @@ router = APIRouter(prefix="/queries", tags=["queries"])
 
 
 async def record_query(
-    db: AsyncDatabase, user_id: str, ip: str | None, question: str, outcome: str
+    db: AsyncDatabase,
+    user_id: str,
+    ip: str | None,
+    question: str,
+    outcome: str,
+    screening: Screening | None = None,
 ) -> None:
+    detail = {"question": question, "status": outcome}
+    if screening is not None:
+        detail |= {
+            "screen_decision": screening.decision,
+            "screen_category": screening.category,
+            "screen_confidence": str(screening.confidence),
+            "screen_reasoning": screening.reasoning,
+            "screen_failed": str(screening.failed).lower(),
+        }
     await audit.record(
         db,
-        AuditEvent(
-            action=AuditAction.QUERY,
-            user_id=user_id,
-            ip=ip,
-            detail={"question": question, "status": outcome},
-        ),
+        AuditEvent(action=AuditAction.QUERY, user_id=user_id, ip=ip, detail=detail),
     )
 
 
-@router.post("", response_model=QueryAnswer, dependencies=[Depends(check_query_limit)])
+@router.post(
+    "",
+    response_model=QueryAnswer,
+    dependencies=[Depends(check_not_restricted), Depends(check_query_limit)],
+)
 async def ask(
     question: CheckedQuestion,
     user: CurrentUser,
@@ -50,7 +71,12 @@ async def ask(
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY, "The AI service didn't answer. Try again later."
         )
-    await record_query(db, user.id, ip, question, answer.status)
+    await record_query(db, user.id, ip, question, answer.status, answer.screening)
+    restriction = await moderation.apply_rules(
+        db, user.id, ip, answer.screening, datetime.now(UTC)
+    )
+    if restriction is not None:
+        answer.text = f"{answer.text} {moderation.refusal(restriction)[0]}"
     table = None
     if answer.result is not None:
         table = QueryTable(

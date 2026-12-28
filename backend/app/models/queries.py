@@ -16,7 +16,7 @@ class QueryTable(BaseModel):
 
 
 class QueryAnswer(BaseModel):
-    status: Literal["answered", "needs_clarification", "cannot_answer", "failed"]
+    status: Literal["answered", "needs_clarification", "cannot_answer", "failed", "blocked"]
     answer: str
     sql: str | None
     table: QueryTable | None
