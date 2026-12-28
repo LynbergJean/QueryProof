@@ -108,17 +108,14 @@ function MapView({ token, onSignOut }: Props) {
   return (
     <div className="map-page">
       <header className="top-bar">
-        <strong>QueryProof</strong>
-        <span className="subtitle">Map of your tables</span>
+        <strong>Database map</strong>
+        <span className="subtitle">How your tables connect</span>
         <input
           className="search"
           placeholder="Find a table or column"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
-        <button className="link-button" onClick={onSignOut}>
-          Sign out
-        </button>
       </header>
       {error && <p className="error">{error}</p>}
       {map && map.tables.length === 0 && (

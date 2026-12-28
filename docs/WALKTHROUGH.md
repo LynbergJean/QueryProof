@@ -1208,19 +1208,79 @@ To run it, start the API on port 8000 as in Part 7, then from `frontend/`:
 
 **`frontend/index.html`** is the one HTML page. React fills in the `root` element.
 
-**`frontend/src/main.tsx`** starts React. **`frontend/src/App.tsx`** shows the sign-in page
-until there's a token, then the map.
+**`frontend/src/main.tsx`** starts React and loads both style files. **`frontend/src/App.tsx`**
+shows the sign-in page until there's a token, then the app: the sidebar, and beside it
+the chat or the map.
 - Look at: `sessionStorage`. The token is kept until the tab closes, so a refresh doesn't
   sign you out, but it isn't kept forever on a shared computer.
+- Look at: `chatKey`. Each chat gets a fresh `ChatPage`, by giving React a different
+  `key`, so nothing from one chat leaks into the next. A chat the page has just started
+  keeps its key (`started`), so the answer on screen isn't thrown away when the address
+  changes to the new chat.
 
-**`frontend/src/api.ts`** is the only file that talks to the API.
+**`frontend/src/route.ts`** gives each chat its own address, like `#/chat/<id>`, so the
+browser's back button and a refresh work. It uses the part after `#`, so no server
+settings are needed for it.
+
+**`frontend/src/Sidebar.tsx`** is the column on the left, laid out like ChatGPT's: New
+chat, the database map, the chats grouped by date, and the account with sign-out.
+- Look at: `ChatLink`. Each chat can be renamed in place, or deleted. Delete asks
+  "Delete for good?" in the menu itself, not in a browser pop-up.
+- Look at: `rail`. Closing the sidebar leaves a thin strip with two buttons, and the
+  choice is remembered.
+
+**`frontend/src/dates.ts`** sorts chats into Today, Yesterday, Previous 7 days and Older.
+
+**`frontend/src/ChatPage.tsx`** is the chat.
+- Look at: `items`. The conversation is a list of questions, answers, approval cards and
+  notes. A chat opened from the sidebar is loaded from `GET /sessions/{id}`.
+- Look at: `received`. A first answer brings a new chat's id; the page moves to that
+  chat's address and refreshes the sidebar.
+- Look at: `failed`. `401` signs out, `429` says how many seconds to wait, and a `403`
+  checks `/appeals/mine`: if the account is paused or banned, the question box is
+  replaced by the ban banner.
+- Look at: `autoRun` and `model`. The Auto-run switch and the model are remembered in
+  `localStorage`. Auto-run is off at first, so every query waits for approval.
+
+**`frontend/src/Answer.tsx`** shows one answer: a label when it was blocked or couldn't be
+answered, the text, the result table, the SQL (folded, with Copy), any query that failed
+and why (No access, Not allowed or Query error, and whose query it was), and a line with
+the model, how hard the router judged it, and the time.
+
+**`frontend/src/Approval.tsx`** is the card for queries waiting for approval. The SQL is
+in an editable box. "Run it" approves it; changing the text turns the button into "Run
+my version"; "Ask the AI to change it" opens a box for a note. With several queries, the
+decisions are sent together once each one is decided.
+
+**`frontend/src/Composer.tsx`** is the question box. Enter sends, Shift+Enter starts a new
+line, the box grows with the text, and a counter appears near the 500-character limit.
+
+**`frontend/src/ModelMenu.tsx`** is the model menu at the top, with each model's name and
+the plain label from `GET /queries/models`.
+
+**`frontend/src/Restricted.tsx`** is the ban banner. It says why and until when, shows an
+admin's reply to an appeal, and has the Appeal button and form.
+
+**`frontend/src/icons.tsx`** holds the small line icons and QueryProof's own logo.
+
+**`frontend/src/chat.css`** styles the app like ChatGPT: a light grey sidebar, a centred
+column of messages, the user's questions in grey bubbles on the right, answers on the
+left, and a round question box at the bottom.
+- Look at: `prefers-color-scheme: dark`. The colours are variables, and a dark set takes
+  over when the computer is in dark mode.
+- Look at: `prefers-reduced-motion`. The "thinking" dots stop moving for people who turn
+  animation off.
+
+**`frontend/src/api.ts`** is the only file that talks to the API. It has a function for
+each endpoint the app uses: questions and decisions, chats, appeals, and the admin lists.
 - Look at: `call`. It adds the `Authorization: Bearer` header and turns the API's
-  `detail` message into an error the page can show.
+  `detail` message into an error the page can show, with the `Retry-After` seconds when
+  the API sends them.
 - Look at: `signIn`. The login endpoint takes a form, not JSON, because it follows the
   OAuth2 standard.
 
-**`frontend/src/types.ts`** describes the map the API sends, matching
-`backend/app/models/schema_map.py`.
+**`frontend/src/types.ts`** describes what the API sends, matching the Pydantic models in
+`backend/app/models/`: the map, answers and their queries, decisions, chats and appeals.
 
 **`frontend/src/LoginPage.tsx`** is the sign-in form. A wrong password shows the API's
 message: "Wrong email or password."
