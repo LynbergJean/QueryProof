@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from app.core.agents import create_agent_maker
 from app.core.settings import settings
 from app.db.mongo_db import create_client, prepare
-from app.routers import admin, auth, queries
+from app.routers import admin, auth, queries, schema_map
 
 
 @asynccontextmanager
@@ -24,6 +24,7 @@ app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(queries.router)
+app.include_router(schema_map.router)
 
 
 @app.exception_handler(RequestValidationError)

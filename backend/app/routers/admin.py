@@ -10,8 +10,9 @@ from app.dependencies import AdminUser, get_admin
 from app.models.audit import AuditAction, AuditEvent
 from app.models.permissions import Permission, TableAccess
 from app.models.restrictions import BanRequest, Restriction
+from app.models.schema_map import MapFeedback
 from app.models.users import UserInDB
-from app.repositories import audit, permissions, restrictions, users
+from app.repositories import audit, map_feedback, permissions, restrictions, users
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_admin)])
 
@@ -58,6 +59,11 @@ async def set_tables(
         ),
     )
     return permission
+
+
+@router.get("/map-feedback", response_model=list[MapFeedback])
+async def get_map_feedback(db: Annotated[AsyncDatabase, Depends(get_db)]):
+    return await map_feedback.open_items(db)
 
 
 @router.get("/users/{user_id}/restrictions", response_model=list[Restriction])
