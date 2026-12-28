@@ -68,6 +68,7 @@ def test_a_persons_query_that_fails_says_why(sql, why):
     answer = agent.resume(waiting.thread_id, [Decision("edit", sql=sql)])
     step = answer.steps[0]
     assert not step.ok and step.problem == why
+    assert step.error and not step.error.startswith("The person")
     assert model.results[0][0].ok is False
 
 
