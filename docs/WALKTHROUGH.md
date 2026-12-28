@@ -544,6 +544,8 @@ carries on.
   there.
 - Look at: `include-hidden-files`. The answers so far are in `evals/runs/.progress/`, and
   a folder whose name starts with a dot is hidden, so the upload skipped it before.
+- Look at: `!evals/runs/**`. Saving a run only adds a result file, so it doesn't start a new
+  paid run.
 - Look at: `RATE`. 20 requests a minute suits a paid Gemini account. A free one may need 5,
   which you can choose when you start a run by hand.
 
