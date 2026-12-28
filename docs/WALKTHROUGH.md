@@ -219,6 +219,16 @@ address, and when.
 - Look at: `user_id`. It can be empty, for a failed sign-in with an email that has no
   account. `detail` then keeps the email that was tried. It never keeps a password.
 
+**`backend/app/models/query_issues.py`** describes a query worth a person's review.
+- Look at: `kind`. `failed` (it didn't run), `edited` (a person replaced the AI's query)
+  or `revised` (a person sent it back with a `note`). Each is a sign of where the AI
+  went wrong.
+- Look at: `by`. Whether the AI or the person wrote the query that failed. A person's
+  bad SQL says nothing about the AI.
+- Look at: `use`. An admin's review: keep it as an `eval`, an `example` for the guide, or
+  `ignore` it. Nothing becomes an eval without a person deciding, because an unchecked
+  case can teach the AI the wrong answer.
+
 **`backend/app/models/restrictions.py`** describes a pause or a ban on an account.
 - Look at: `kind`. A `pause` has an `until` time and ends by itself. A `ban` has none and
   lasts until an admin lifts it.
@@ -329,6 +339,9 @@ collection, like a `UserRepository` in Spring.
   see no tables until an admin gives it some.
 - Look at: `set_tables`. `upsert=True` makes the document the first time and replaces the
   list after that, so a user never has two lists.
+
+**`backend/app/repositories/query_issues.py`** saves those queries in `query_issues` and
+gives the open ones to an admin, newest first.
 
 **`backend/app/repositories/restrictions.py`** reads and writes the `restrictions`
 collection.
@@ -491,6 +504,10 @@ question and gets an answer.
 - Look at: `reply`. Both routes log the answer with its `thread_id`, mark the question
   as waiting or done, apply the moderation rules (a blocked note counts like a blocked
   question) and build the answer.
+- Look at: `issues_in` and `log_issues`. Every failed, edited or revised query is saved
+  for review. A question that waits is answered over several requests and its steps
+  pile up, so `steps_logged` in `query_threads` remembers how many were saved already,
+  and each is saved once.
 - Look at: `apply_rules`. After a blocked question is logged, the rules may pause or ban
   the account, and the answer tells the user.
 - Look at: `agents.for_tables(tables)`. The AI can write any SQL, but the database copy it
@@ -526,6 +543,8 @@ question and gets an answer.
 - Look at: `GET /admin/users/{user_id}/restrictions`. Every pause and ban, newest first,
   lifted ones included.
 - Look at: `GET /admin/map-feedback`. The open feedback on the map, newest first.
+- Look at: `GET /admin/query-issues` and `POST /admin/query-issues/{issue_id}/review`.
+  The failed and changed queries, and the admin's decision on each.
 
 **`tests/backend/`** checks the backend against the MongoDB from `docker compose`.
 `pyproject.toml` adds `backend` to `pythonpath`, so tests can import `app`, and adds the
@@ -586,6 +605,11 @@ decision only works if the question really was saved in MongoDB.
   says `permission`, `not_allowed` or `bad_query`, a request for a change waits again,
   another user gets `404`, a finished question can't be decided again, and bad decisions
   get `422` before the AI is called.
+
+**`tests/backend/test_query_issues.py`** checks the log: an AI query that's refused is
+logged, a good answer logs nothing, an edit and a revise are logged once each across
+several requests, a person's failed query shows the database's own error, and an admin
+reviews each one.
 
 **`tests/backend/test_input_checks.py`** tests the input checks by themselves, with no web
 server or database. Each trick (invisible characters, direction changes, control
