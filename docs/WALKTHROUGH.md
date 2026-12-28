@@ -105,6 +105,14 @@ saved in `data/seed/`. You don't need to run it either.
   keeps only tables this database already has, so a list can take tables away but never
   add one. An empty list reads nothing. Don't call `close` on a copy: it would close the
   shared connections.
+- Look at: `hidden` and `check_query`. A copy remembers the tables it took away. When a
+  query is refused, it checks the query again as if those tables were back. If it passes
+  then, the only problem is permission, so the refusal is `AccessDenied`: "Access denied:
+  this account can't read AIRLINES. It can read FLIGHTS." A name that isn't in the
+  database at all still gets "There is no table …", so a typo isn't mistaken for a
+  permission problem.
+- Look at: `AccessDenied`. It is a kind of `UnsafeQuery`, so everything that already
+  catches a refused query, like the agent, handles it without changes.
 
 **`queryproof/config.py`** reads passwords from a `.env` file that is never uploaded.
 `.env.example` shows what goes in it:
@@ -355,8 +363,12 @@ shares. pytest finds them here without an import.
 
 **`tests/backend/test_queries.py`** checks `POST /queries` with a scripted model and a
 fake database that uses the real guard, so it needs no API key and no Oracle.
-- Look at: `FakeOracle.limited_to`. It works like the real one, and the tests check which
-  tables the agent was given.
+- Look at: `FakeOracle`. It is the real `Database` with the connection pool and Oracle
+  left out, so `limited_to` and "Access denied" work exactly as they do for real.
+- Look at: `test_fake_users_are_denied_tables_they_lack`. Users with different tables ask
+  through `POST /queries`, and the reply names the table they can't read.
+- Look at: `test_the_ai_is_told_access_denied_and_can_say_so`. The AI sees the "Access
+  denied" message, so it can tell the user plainly.
 - Look at: `test_a_table_the_user_lacks_is_refused_whatever_the_ai_writes`. The scripted
   AI answers with SQL for a table the user doesn't have, and the answer is `failed` with
   no SQL and no table.
@@ -510,6 +522,23 @@ or the model is to blame.
 
 **`tests/`** checks the code. Tests ask "does the code work?" Evals ask "is the AI
 right?" You need both.
+
+**`tests/test_permissions.py`** checks table permissions against the real Oracle, with
+four fake users: one with only `flights`, one with only `airlines`, a fares analyst with
+`ticket_fares` and `airports`, and one with nothing.
+- Look at: `DENIED`. Each user tries a table they don't have, written every way SQL
+  allows: plain, in capitals, in quotes, behind a comment, as a comma join, a `JOIN`, a
+  subquery, `EXISTS`, a `WITH` clause, a `WITH` clause named like an allowed table, a
+  `UNION`, and a query reading two forbidden tables at once. Every one must be
+  `AccessDenied`, naming the right tables.
+- Look at: `test_each_denied_query_is_fine_for_someone_with_every_table`. The same
+  queries pass the guard when every table is allowed, so they are refused only for
+  permission, not because the SQL is broken.
+- Look at: `test_other_tricks_are_still_refused`. A schema name, a database link, a
+  column from a table not in the query, system tables and `DELETE` are all refused.
+- Look at: `test_the_tables_a_user_has_still_work`. Permissions must not block what the
+  user was given.
+- If `limited_to` stopped removing tables, 31 of these and the endpoint tests fail.
 
 **`.github/actions/database/action.yml`** starts Oracle and loads the data on GitHub's
 machines. Both workflows below use it.
