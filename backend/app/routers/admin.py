@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -8,8 +9,9 @@ from app.db.mongo_db import get_db
 from app.dependencies import AdminUser, get_admin
 from app.models.audit import AuditAction, AuditEvent
 from app.models.permissions import Permission, TableAccess
+from app.models.restrictions import BanRequest, Restriction
 from app.models.users import UserInDB
-from app.repositories import audit, permissions, users
+from app.repositories import audit, permissions, restrictions, users
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_admin)])
 
@@ -56,3 +58,58 @@ async def set_tables(
         ),
     )
     return permission
+
+
+@router.get("/users/{user_id}/restrictions", response_model=list[Restriction])
+async def get_restrictions(user_id: str, db: Annotated[AsyncDatabase, Depends(get_db)]):
+    user = await find_user(db, user_id)
+    return await restrictions.history(db, user.id)
+
+
+@router.post(
+    "/users/{user_id}/ban", response_model=Restriction, status_code=status.HTTP_201_CREATED
+)
+async def ban(
+    user_id: str,
+    body: BanRequest,
+    admin: AdminUser,
+    request: Request,
+    db: Annotated[AsyncDatabase, Depends(get_db)],
+):
+    user = await find_user(db, user_id)
+    if user.id == admin.id:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "You can't ban yourself.")
+    restriction = await restrictions.add(
+        db, Restriction(user_id=user.id, kind="ban", reason=body.reason, by=admin.id)
+    )
+    await audit.record(
+        db,
+        AuditEvent(
+            action=AuditAction.USER_BANNED,
+            user_id=admin.id,
+            ip=request.client.host if request.client else None,
+            detail={"for_user_id": user.id, "by": "admin", "reason": body.reason},
+        ),
+    )
+    return restriction
+
+
+@router.delete("/users/{user_id}/ban", status_code=status.HTTP_204_NO_CONTENT)
+async def lift_restrictions(
+    user_id: str,
+    admin: AdminUser,
+    request: Request,
+    db: Annotated[AsyncDatabase, Depends(get_db)],
+):
+    user = await find_user(db, user_id)
+    if not await restrictions.lift(db, user.id, datetime.now(UTC)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "This user isn't paused or banned.")
+    await audit.record(
+        db,
+        AuditEvent(
+            action=AuditAction.USER_UNBANNED,
+            user_id=admin.id,
+            ip=request.client.host if request.client else None,
+            detail={"for_user_id": user.id},
+        ),
+    )

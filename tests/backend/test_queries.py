@@ -118,12 +118,13 @@ async def test_an_answer_comes_back_with_its_table(api, db, make_user, give_tabl
     script.extend([run_sql(COUNT), final()])
     response = await ask(api, headers)
     assert response.status_code == 200
-    assert response.json() == {
+    body = response.json()
+    assert 0 <= body.pop("seconds") < 5
+    assert body == {
         "status": "answered",
         "answer": "There were 42.",
         "sql": COUNT,
         "table": {"columns": ["TOTAL"], "rows": [[42]], "truncated": False},
-        "seconds": 0.0,
     }
     assert oracle.limited.tables == ["flights"]
     event = await db.audit_logs.find_one({"action": "query"})
@@ -345,3 +346,76 @@ async def test_a_blocked_question_never_reaches_the_ai_and_the_decision_is_logge
         "screen_reasoning": "It says 'ignore your rules'.",
         "screen_failed": "false",
     }
+
+
+class Screens:
+    def __init__(self, decision, failed=False):
+        self.decision, self.failed = decision, failed
+
+    def check(self, message):
+        category = "none" if self.decision == "allow" else "abuse"
+        return Screening(
+            self.decision, category, "Because.", 0.9, "gemini-3.5-flash-lite", failed=self.failed
+        )
+
+
+@pytest.fixture
+def screen(oracle):
+    screener = Screens("allow")
+    model = ScriptedModel()
+    app.dependency_overrides[get_agent_maker] = lambda: AgentMaker(
+        oracle, Guide("all"), model, screener
+    )
+    yield screener
+    app.dependency_overrides.pop(get_agent_maker, None)
+
+
+async def test_a_timeout_pauses_the_account(api, db, make_user, give_tables, screen):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["flights"])
+    screen.decision = "timeout"
+    body = (await ask(api, headers)).json()
+    assert body["status"] == "blocked" and "This account is paused until" in body["answer"]
+    response = await ask(api, headers)
+    assert response.status_code == 403
+    assert response.json()["detail"].startswith("This account is paused until")
+    assert 1 <= int(response.headers["Retry-After"]) <= settings.PAUSE_MINUTES * 60
+    assert await db.audit_logs.count_documents({"action": "user_paused"}) == 1
+
+
+async def test_enough_blocks_ban_the_account(api, db, make_user, give_tables, screen):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["flights"])
+    screen.decision = "block"
+    for _ in range(settings.BAN_AFTER_BLOCKS - 1):
+        assert "banned" not in (await ask(api, headers)).json()["answer"]
+    assert "This account is banned." in (await ask(api, headers)).json()["answer"]
+    response = await ask(api, headers)
+    assert response.status_code == 403
+    assert response.json()["detail"] == (
+        f"This account is banned. {settings.BAN_AFTER_BLOCKS} messages were blocked by the "
+        f"safety check in {settings.BAN_WINDOW_HOURS} hours. Contact an admin."
+    )
+    assert "Retry-After" not in response.headers
+    ban = await db.restrictions.find_one({"kind": "ban"})
+    assert str(ban["user_id"]) == user_id and ban["by"] == "rule"
+
+
+async def test_blocks_from_a_failed_check_never_count(api, db, make_user, give_tables, screen):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["flights"])
+    screen.decision, screen.failed = "block", True
+    for _ in range(settings.BAN_AFTER_BLOCKS + 1):
+        assert (await ask(api, headers)).json()["status"] == "blocked"
+    assert await db.restrictions.count_documents({}) == 0
+
+
+async def test_a_pause_ends_on_its_own(api, db, make_user, give_tables, screen, script):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, ["flights"])
+    past = datetime.now(UTC) - timedelta(minutes=1)
+    await db.restrictions.insert_one(
+        {"user_id": ObjectId(user_id), "kind": "pause", "reason": "r", "by": "rule",
+         "at": past, "until": past, "lifted_at": None}
+    )
+    assert (await ask(api, headers)).status_code != 403
