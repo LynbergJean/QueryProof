@@ -10,6 +10,7 @@ import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
 from queryproof.agent import ANSWER_SCHEMA, RUN_SQL
 from queryproof.models import (
@@ -106,6 +107,23 @@ def test_gemini_requests(api):
     ]
     assert second["input"][1]["signature"] == "c2ln"
     assert second["input"][3]["is_error"] is True and second["input"][3]["call_id"] == "c1"
+
+
+def test_a_saved_conversation_carries_on_where_it_stopped(api):
+    api.replies = [(200, GEMINI_CALL), (200, GEMINI_FINAL)]
+    first = start(api, "gemini-helium")
+    call = first.ask("How many?").calls[0]
+    saver = JsonPlusSerializer()
+    history = saver.loads_typed(saver.dumps_typed(first.messages))
+    later = ModelClient("gemini-helium", settings=api.settings("gemini-helium")).start(
+        "ignored", [RUN_SQL], ANSWER_SCHEMA, "medium", history
+    )
+    assert later.answer_tools([ToolResult(call, "N\n42", True)]).final == FINAL
+    second = api.requests[1]
+    assert second["system_instruction"] == "the rules"
+    assert [step["type"] for step in second["input"]] == [
+        "user_input", "thought", "function_call", "function_result"
+    ]
 
 
 def test_request_limit_is_recognised(api):
