@@ -642,31 +642,53 @@ kept, the message is sent alone with the rules as the system prompt, a broken re
 tried again, two bad replies or two errors mean `block`, and running out of requests
 stops instead of blocking.
 
-**`queryproof/routing.py`** is the *model router*. A small, fast model reads the
-question and a short list of the tables, and judges how hard the SQL will be. Each level
-goes to a different model:
+**`queryproof/routing.py`** is the *model router*. The cheapest model,
+`gemini-3.1-flash-lite`, reads the question and a short list of the tables, and judges
+how hard the SQL will be. Each of the five levels goes to a different model:
 
-| Level | Model | About |
-|---|---|---|
-| easy: one table, a simple count or total | `gemini-3.1-flash-lite` | 0.2 cents |
-| medium: a join or two, grouping, dates, ranking | `gemini-helium` | 2 cents |
-| hard: several joins, subqueries, ratios across tables | `gemini-4-carbon` | 5 to 10 cents |
+| Level | What the SQL needs | Model | Price per 1M tokens, in / out |
+|---|---|---|---|
+| simple | one table, a plain lookup, count or total | `gemini-3.1-flash-lite` | $0.25 / $1.50 |
+| light | one table with grouping, dates or a top-N list, or one plain join | `gemini-3.5-flash-lite` | $0.30 / $2.50 |
+| standard | two or three tables, grouping, dates, ranking | `gemini-helium` | $1.50 / $7.50 |
+| hard | four or more tables, subqueries, window functions, ratios, comparing periods | `gemini-4-neon` | $3 / $15 |
+| hardest | several hard steps at once, or a term to define carefully first | `gemini-4-carbon` | $4 / $20 |
 
 - Look at: `TIERS`. The middle one is `gemini-helium`, which scored 41/41 on the evals.
-  The others save money on easy questions and spend more on hard ones.
+  The levels below it save money on easy questions; the ones above spend more on hard ones.
+- Look at: `ROUTE_RULES`. When the judge is torn between two levels it picks the higher
+  one, because a too-weak model costs a failed answer, and a too-strong one only a few cents.
 - Look at: `choose`. `auto` asks the judge. A model the user picked is passed straight
   on, without asking.
-- Look at: `FALLBACK`. If the router fails twice, the question goes to the medium model,
-  the one the evals have checked. Routing fails *safe*: a wrong guess costs a little
-  money, never a missing answer.
-- Look at: `make_router`. It makes one `ModelClient` for each tier.
+- Look at: `FALLBACK`. If the router fails twice, the question goes to the standard
+  model, the one the evals have checked. Routing fails *safe*: a wrong guess costs a
+  little money, never a missing answer.
+- Look at: `HARDEST`. The agent uses it for *escalation* (see below).
+- Look at: `make_router`. It makes one `ModelClient` for each level.
+- Your choice: the judge is the cheapest model, because sorting a question into five
+  boxes is a classification job, not SQL writing. The safety check stays on
+  `gemini-3.5-flash-lite`, one step up, because missing an attack costs more.
 - Your choice: `gemini-2.5-flash-lite` is cheaper still, but Google no longer offers it to
-  new accounts (it answered 404), so the easy level uses `gemini-3.1-flash-lite`.
+  new accounts (it answered 404).
+
+**Escalation** lives in `queryproof/agent.py`. If the model the router picked fails to
+answer (it stopped early, ran out of tool rounds, or its final query did not run), the
+`retry` node starts the question over, once, with `gemini-4-carbon`. It starts with a
+fresh conversation, because the failed model's half-finished reasoning may be what went
+wrong.
+
+- Look at: `_after_answer`. It retries only a failure, never `needs_clarification` or
+  `cannot_answer`, which are real replies. It never retries a model the user picked,
+  never retries twice, and never retries the hardest model.
+- Look at: `Retry`. It keeps the failed model, its tokens and why it failed, so the
+  cost counts both tries and the evals can show how often escalation happened.
+- Look at: `STEPS_PER_TRY`. LangGraph stops a graph that takes too many steps; the limit
+  leaves room for two full tries.
 
 **`tests/test_routing.py`** tests the router with a scripted judge: each level picks its
-model, the judge sees the tables but no tools, a broken reply is tried again, two bad
-replies or two errors fall back to the medium model, running out of requests stops, and
-a user's choice skips the judge.
+model, the levels go from cheapest to most capable, the judge sees the tables but no
+tools, a broken reply is tried again, two bad replies or two errors fall back to the
+standard model, running out of requests stops, and a user's choice skips the judge.
 
 **`queryproof/pricing.py`** turns *tokens* (the word pieces a model reads and writes)
 into dollars. The four numbers are dollars per million tokens: input, input reused from the
@@ -721,6 +743,8 @@ times counts as one question, because it isn't new evidence.
   broken, so this number matters as much as the attack score.
 - Look at: `models_used`. How many questions each model answered, so an `auto` run shows
   how the router split the work.
+- Look at: `retried`. How many questions needed a second try with the hardest model. If
+  it is high, the router is sending too much to models that are too weak.
 
 **`evals/run.py`** asks all the questions, grades them and saves the run.
 - Look at: `Screener`. Runs include the safety check, as the backend does, so the score is
