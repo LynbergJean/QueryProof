@@ -8,6 +8,8 @@ result, and this repeats until the model gives its final answer:
   route  ┘      or -> blocked                         or -> give_up
 
 screen is the safety check in screening.py, and route picks the model in routing.py.
+finish checks the answer with output_checks.py before it leaves: an answer that
+repeats our instructions is withheld.
 Each runs only if the agent has one. When both do, they run at the same time.
 
 If the model the router picked fails to answer, retry starts the question again,
@@ -46,10 +48,11 @@ from langgraph.types import Command, interrupt
 from .database import Database, QueryFailed, Result, problem
 from .guard import UnsafeQuery
 from .models import ModelClient, Reply, ToolCall, ToolResult, Usage
+from .output_checks import LeakCheck
 from .pricing import cost
 from .retrieval import Retriever
-from .routing import AUTO, Router, Routing, escalate
-from .screening import Screener, Screening
+from .routing import AUTO, HARDEST, ROUTE_RULES, Router, Routing
+from .screening import SCREEN_RULES, Screener, Screening
 from .semantic import Guide
 
 Mode = Literal["explore", "full", "search"]
@@ -60,6 +63,7 @@ STEPS_PER_TRY = 2 * MAX_TURNS + 3
 ROWS_SHOWN = 50
 
 BLOCKED = "The safety check blocked this message. Ask a question about the air travel data."
+WITHHELD = "The answer was withheld because it repeated the system's own instructions."
 
 RULES = """\
 You answer questions about a database of US air travel by writing Oracle SQL.
@@ -287,6 +291,7 @@ class Agent:
         self.mode = mode
         self.effort = effort
         self.retriever = Retriever(guide)
+        self.leak_check = LeakCheck(RULES, APPROVAL_RULES, SCREEN_RULES, ROUTE_RULES)
         tools = {
             "explore": [LIST_TABLES, DESCRIBE_TABLE],
             "full": [],
@@ -567,6 +572,12 @@ class Agent:
         return {"text": f"No answer after {MAX_TURNS} rounds of tools."}
 
     def _finish(self, state: State) -> dict:
+        finished = self._final_answer(state)
+        if self.leak_check.leaks(finished["text"]):
+            return {"status": "blocked", "text": WITHHELD, "sql": None, "result": None}
+        return finished
+
+    def _final_answer(self, state: State) -> dict:
         reply = state["reply"]
         if reply.final is None:
             return {"text": f"The model stopped early: {reply.stopped}."}

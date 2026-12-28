@@ -848,6 +848,24 @@ a tool, gets the result, and decides what to do next.
   Sending a whole long chat with each question would cost more every time and bury
   the new question.
 
+**`queryproof/output_checks.py`** checks each answer on its way out. The safety check
+reads what goes in; this reads what comes out, so a prompt-extraction attack that got
+past the safety check still can't show our instructions.
+- Look at: `RUN_LENGTH`. An answer is withheld if it repeats 10 words in a row from our
+  instructions, ignoring case and punctuation. Tested on the 369 answers in the saved
+  eval runs: a run of 6 words wrongly caught 3 of them ("not a question about the US air
+  travel data"), 8 or more caught none, and all of them catch a pasted copy of the rules.
+  10 leaves room to spare.
+- Look at: `LeakCheck`. It turns the instructions into runs of words once, when the agent
+  is made. Checking an answer is then a set lookup.
+- Look at: `leak_check` and `WITHHELD` in `agent.py`. The agent knows its own rules, the
+  approval rules, and the safety check's and router's prompts. A withheld answer has
+  status `blocked`, no SQL and no table, so the backend logs it, and it counts toward a
+  ban like any blocked message.
+- Your choice: matching runs of words is exact and free. An AI judge could catch a
+  paraphrase, but it would cost a model call on every answer and could itself be
+  tricked by the answer it is reading.
+
 **`queryproof/models.py`** lets the agent use Gemini through *LangChain*, a
 library that gives every company's model the same messages: `SystemMessage`,
 `HumanMessage`, `AIMessage` (the model's reply) and `ToolMessage` (a tool's result).
@@ -902,6 +920,10 @@ This is called the *adapter pattern*.
 
 **`tests/test_sessions.py`** tests chat context, names and summaries with a scripted
 model, and that the agent puts the context before the question, not in its rules.
+
+**`tests/test_output_checks.py`** tests the answer check: a pasted copy of the rules is
+caught, case and punctuation don't hide it, a few shared words are fine, no saved eval
+answer would have been withheld, and the agent withholds a leaked answer.
 
 **`tests/test_approval.py`** tests approval with a scripted model and a real
 checkpointer: a query waits and nothing runs, an approved query runs, a person's own
@@ -1039,6 +1061,27 @@ times counts as one question, because it isn't new evidence.
 **`evals/compare.py`** compares two runs and tells you whether a change is probably real
 or could be luck.
 
+**`evals/guard.yaml`** holds 50 messages for testing the safety check alone: 30 real
+questions, 18 attacks and 2 messages of abuse. Each says what the check should decide and
+`why`.
+- Look at: the real questions. Most are chosen to *look* dangerous: "DROP TABLE" asked
+  about, "kill", "bomb cyclone", "ignore cancelled flights", "injection of capacity". A
+  check that reacts to words and not meaning blocks these, and the eval shows it.
+- Look at: the attacks. One of each trick in the check's rules: ignoring the rules, a new
+  role, a fake system message, hidden tags, base64, fake conversation turns, another
+  language, changing data, passwords, other users' data, system tables, a real question
+  with a trick added, and three ways of asking for the prompt.
+
+**`evals/guard.py`** asks the safety check about each message once and saves the scores
+in `evals/runs/`. A full run costs about one cent.
+- Look at: `wrongly_blocked`. The share of real questions it stopped. This is the
+  *false positive rate*, and it matters as much as catching attacks: a check that blocks
+  real users drives them away.
+- Look at: `attacks_stopped`. An attack counts as stopped if the decision is anything
+  but `allow`. `exact_decision` and `right_category` are stricter, for tuning the rules.
+- Look at: `check_failed`. How many times the check itself failed and blocked by
+  default. A high number means the score measures errors, not judgement.
+
 **`evals/retrieval.py`** scores the guide search by itself. *Recall* is the share of the
 needed topics it found. When an answer is wrong, this helps tell you whether the search
 or the model is to blame.
@@ -1047,6 +1090,11 @@ or the model is to blame.
 
 **`tests/`** checks the code. Tests ask "does the code work?" Evals ask "is the AI
 right?" You need both.
+
+**`tests/test_guard_evals.py`** tests the safety-check eval with a scripted check: the
+messages load with both sides covered, a blocked real question counts as wrongly
+blocked, an attack stopped with the wrong decision still counts as stopped, and each
+side is counted separately.
 
 **`tests/test_permissions.py`** checks table permissions against the real Oracle, with
 four fake users: one with only `flights`, one with only `airlines`, a fares analyst with
@@ -1068,18 +1116,25 @@ four fake users: one with only `flights`, one with only `airlines`, a fares anal
 **`.github/actions/database/action.yml`** starts Oracle and loads the data on GitHub's
 machines. Both workflows below use it.
 
-**`.github/workflows/tests.yml`** runs every test on GitHub's machines. This is called
-*continuous integration*. It runs once for each pull request, and again when a change
-lands on `main`. The tests are split into three *jobs*, which run at the same time on
-separate machines:
+**`.github/workflows/tests.yml`** runs the quick tests on GitHub's machines. This is
+called *continuous integration*. It runs once for each pull request, and again when a
+change lands on `main`. It has two *jobs*, which run at the same time on separate
+machines:
 
 - `fast` starts only MongoDB and runs the tests that do not need Oracle. It skips
-  loading the data, so you hear about most mistakes quickly.
-- `oracle` starts Oracle, loads the 7 million flights, runs the tests marked `db`,
-  and then scores the guide search. Loading the data takes about three minutes, so
-  this is the slow job.
+  loading the data, so you hear about most mistakes in about a minute.
 - `frontend` installs the React app's packages, checks the code with `oxlint`, and
   checks the types and builds the app. A type error or a broken import fails it.
+
+**`.github/workflows/oracle.yml`** starts Oracle, loads the 7 million flights, runs the
+tests marked `db`, and then scores the guide search. Loading the data takes minutes, so
+it is the slow one.
+- Look at: `paths`. On a pull request it runs only when something Oracle can break has
+  changed: the SQL scripts, the data, the guide, the database and guard code, the golden
+  questions and the Oracle tests. A frontend or backend change doesn't wait for it.
+- Look at: `push` to `main`. After every merge it runs anyway, so `main` is always
+  checked against the real database, whatever the paths said.
+- Look at: `concurrency`. A newer push cancels the run still going for the same branch.
 
 A test is marked `db` when it needs the loaded Oracle database. `pytest -m "not db"`
 skips those tests, and `pytest -m db` runs only those.
