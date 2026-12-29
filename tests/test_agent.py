@@ -54,6 +54,9 @@ class FakeDatabase:
     def __init__(self):
         self.ran = []
 
+    def check_query(self, sql):
+        return check(sql, Guide().tables)
+
     def run(self, sql):
         check(sql, Guide().tables)
         if "no_such_column" in sql:
