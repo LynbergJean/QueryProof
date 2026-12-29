@@ -80,6 +80,26 @@ Then open the tables under Other Users, QUERYPROOF.
   `"cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]` to
   `~/.docker/config.json`.
 
+## Deploy
+
+QueryProof runs on one AWS EC2 server with Docker Compose: Oracle, MongoDB, the backend
+container and Caddy, which serves the app and gets an HTTPS certificate by itself. On a new
+Ubuntu server, created with `deploy/setup-server.sh` as its user data:
+
+```sh
+git clone https://github.com/LynbergJean/QueryProof.git queryproof && cd queryproof
+cp .env.example .env              # strong passwords, GEMINI_API_KEY, and SITE_ADDRESS
+docker compose --env-file .env -f deploy/compose.yml up --detach --build db mongo
+~/.local/bin/uv sync
+~/.local/bin/uv run python scripts/download_flights.py
+~/.local/bin/uv run python scripts/load_database.py
+docker compose --env-file .env -f deploy/compose.yml up --detach --build
+```
+
+`SITE_ADDRESS` is the site's domain, such as `13-219-149-188.sslip.io` for a server at
+that IP. Stopping the server in the EC2 console stops the bill for the server, but not
+for its disk. Starting it again brings every container back.
+
 ## Run the evals
 
 ```sh
