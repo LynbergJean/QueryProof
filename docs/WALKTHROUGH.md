@@ -820,6 +820,13 @@ a tool, gets the result, and decides what to do next.
     query, `replaced` swaps in the person's.
   - `revise`: don't run it. The AI gets the person's note and writes a new query, which
     waits for approval again.
+- Look at: `_to_approve`. Only queries the guard would let run are shown to the person.
+  One it refuses (it reads no project table, writes, or reads a table the user lacks)
+  goes straight back to the AI with the reason. Before this, a cheap model asked about
+  an off-topic question kept writing its answer inside queries like
+  `SELECT 'cannot_answer' AS status FROM DUAL`, and the person was asked to approve each.
+- Look at: `RULES`. Two lines came from that same bug: never put the answer inside a query,
+  and finish with `cannot_answer` at once when the request isn't about the data.
 - Look at: `checks`. A note in `revise` is text from the person that reaches the AI, so
   it goes through the safety check like a question. A blocked note ends the question as
   `blocked`. Each check is paid for.
