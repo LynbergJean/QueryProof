@@ -14,6 +14,8 @@ import '@xyflow/react/dist/style.css'
 import { getMap, sendFeedback } from './api'
 import { placeTables } from './layout'
 import { TableNode, type TableNodeType } from './TableNode'
+import { ThemeSwitch } from './ThemeSwitch'
+import { useThemeContext } from './theme'
 import type { MapLink, SchemaMap } from './types'
 
 const nodeTypes = { table: TableNode }
@@ -30,6 +32,7 @@ export function MapPage(props: Props) {
 
 function MapView({ token, onSignOut }: Props) {
   const { fitView } = useReactFlow()
+  const { dark } = useThemeContext()
   const measured = useNodesInitialized()
   const [map, setMap] = useState<SchemaMap | null>(null)
   const [error, setError] = useState('')
@@ -116,6 +119,7 @@ function MapView({ token, onSignOut }: Props) {
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
+        <ThemeSwitch />
       </header>
       {error && <p className="error">{error}</p>}
       {map && map.tables.length === 0 && (
@@ -123,6 +127,7 @@ function MapView({ token, onSignOut }: Props) {
       )}
       <div className="map-body">
         <ReactFlow
+          className={dark ? 'dark' : undefined}
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}

@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { CodeEditor } from './CodeEditor'
+import { Sql } from './Sql'
 import type { Decision } from './types'
 
 type Props = {
@@ -18,11 +20,15 @@ export function ApprovalCard({ pending, busy, onDecide }: Props) {
 
   return (
     <div className="approval">
-      <p className="approval-title">
-        {pending.length === 1
-          ? 'The AI wants to run this query. Check it first.'
-          : `The AI wants to run ${pending.length} queries. Check each one.`}
-      </p>
+      <div className="approval-head">
+        <span className="approval-badge" aria-hidden="true">SQL</span>
+        <div>
+          <p className="approval-title">
+            {pending.length === 1 ? 'Check this query before it runs' : `Check these ${pending.length} queries before they run`}
+          </p>
+          <p className="approval-help">Run it, edit it, or ask the AI to change it.</p>
+        </div>
+      </div>
       {pending.map((sql, index) => (
         <QueryToApprove
           key={index}
@@ -62,7 +68,9 @@ function QueryToApprove({
     return (
       <div className="approve-query done">
         <span className="approve-state">{said}</span>
-        <code>{decision.action === 'edit' ? decision.sql : sql}</code>
+        <pre>
+          <Sql code={decision.action === 'edit' ? decision.sql : sql} />
+        </pre>
         {decision.action === 'revise' && <p className="approve-note">“{decision.note}”</p>}
       </div>
     )
@@ -70,15 +78,7 @@ function QueryToApprove({
 
   return (
     <div className="approve-query">
-      <textarea
-        className="sql-editor"
-        spellCheck={false}
-        value={text}
-        disabled={locked}
-        rows={Math.min(12, Math.max(3, text.split('\n').length + 1))}
-        onChange={(event) => setText(event.target.value)}
-        aria-label="SQL to run"
-      />
+      <CodeEditor value={text} disabled={locked} onChange={setText} label="SQL to run" />
       {asking ? (
         <form
           className="approve-ask"

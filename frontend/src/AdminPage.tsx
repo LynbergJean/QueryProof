@@ -7,6 +7,7 @@ import {
   getQueryIssues,
   reviewQueryIssue,
 } from './api'
+import { ThemeSwitch } from './ThemeSwitch'
 import type { Appeal, MapFeedback, QueryIssue } from './types'
 
 type Tab = 'appeals' | 'queries' | 'feedback'
@@ -46,7 +47,10 @@ export function AdminPage({ token, onSignOut }: { token: string; onSignOut: () =
   return (
     <div className="admin-page">
       <header className="admin-header">
-        <h1>Admin</h1>
+        <div className="admin-title">
+          <h1>Admin</h1>
+          <ThemeSwitch />
+        </div>
         <nav className="tabs" role="tablist">
           {TABS.map(([id, label]) => (
             <button
@@ -97,7 +101,11 @@ export function AdminPage({ token, onSignOut }: { token: string; onSignOut: () =
 }
 
 function List({ empty, children }: { empty: string; children: React.ReactNode[] }) {
-  return children.length ? <div className="admin-list">{children}</div> : <p className="muted">{empty}</p>
+  return children.length ? (
+    <div className="admin-list">{children}</div>
+  ) : (
+    <p className="admin-empty">{empty}</p>
+  )
 }
 
 function AppealCard({ token, appeal, onDone }: { token: string; appeal: Appeal; onDone: () => void }) {

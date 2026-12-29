@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ChevronIcon, CopyIcon, Logo } from './icons'
+import { CheckIcon, ChevronIcon, CopyIcon, Logo } from './icons'
+import { Sql } from './Sql'
 import type { Problem, QueryAnswer, QueryStep, QueryTable, Status } from './types'
 
 const PROBLEMS: Record<Problem, string> = {
@@ -20,35 +21,66 @@ const SHOWN_ROWS = 50
 export type Shown = Pick<QueryAnswer, 'status' | 'answer' | 'sql' | 'model'> &
   Partial<Pick<QueryAnswer, 'table' | 'seconds' | 'level' | 'retried_from' | 'queries'>>
 
-export function AnswerView({ answer, mark = true }: { answer: Shown; mark?: boolean }) {
+export function AnswerView({
+  answer,
+  mark = true,
+  approved = false,
+}: {
+  answer: Shown
+  mark?: boolean
+  approved?: boolean
+}) {
   const notice = NOTICES[answer.status]
   const failed = (answer.queries ?? []).filter((step) => !step.ok && step.approval !== 'revise')
   return (
     <div className="assistant">
       <span className={`assistant-mark ${mark ? '' : 'hidden'}`}>
-        <Logo size={22} />
+        <Logo size={24} />
       </span>
       <div className="assistant-body">
         {notice && <span className={`notice notice-${answer.status}`}>{notice}</span>}
         <p className="answer-text">{answer.answer}</p>
         {answer.table && <ResultTable table={answer.table} />}
-        {answer.sql && <SqlBlock sql={answer.sql} label="SQL" />}
+        {answer.sql && (
+          <SqlBlock sql={answer.sql} label={approved ? 'SQL you approved' : 'SQL'} startOpen={!approved} />
+        )}
         {failed.length > 0 && <FailedQueries steps={failed} />}
-        <Details answer={answer} />
+        <div className="answer-foot">
+          <CopyButton text={answer.answer} label="Copy answer" />
+          <Details answer={answer} />
+        </div>
       </div>
     </div>
   )
 }
 
-export function SqlBlock({ sql, label }: { sql: string; label: string }) {
-  const [open, setOpen] = useState(false)
+function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false)
 
   async function copy() {
-    await navigator.clipboard.writeText(sql)
+    await navigator.clipboard.writeText(text)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
+
+  return (
+    <button className="copy" onClick={copy} aria-label={label} title={label}>
+      {copied ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
+      <span>{copied ? 'Copied' : 'Copy'}</span>
+    </button>
+  )
+}
+
+export function SqlBlock({
+  sql,
+  label,
+  startOpen = true,
+}: {
+  sql: string
+  label: string
+  startOpen?: boolean
+}) {
+  const [open, setOpen] = useState(startOpen)
 
   return (
     <div className={`sql-block ${open ? 'open' : ''}`}>
@@ -56,13 +88,11 @@ export function SqlBlock({ sql, label }: { sql: string; label: string }) {
         <button className="sql-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
           <ChevronIcon size={14} /> {label}
         </button>
-        <button className="sql-copy" onClick={copy}>
-          <CopyIcon size={14} /> {copied ? 'Copied' : 'Copy'}
-        </button>
+        <CopyButton text={sql} label="Copy SQL" />
       </div>
       {open && (
         <pre>
-          <code>{sql}</code>
+          <Sql code={sql} />
         </pre>
       )}
     </div>
@@ -75,6 +105,11 @@ function cell(value: unknown): string {
   return String(value)
 }
 
+function heading(column: string) {
+  const words = column.toLowerCase().replace(/_/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 export function ResultTable({ table }: { table: QueryTable }) {
   const rows = table.rows.slice(0, SHOWN_ROWS)
   const more = table.rows.length - rows.length
@@ -85,7 +120,9 @@ export function ResultTable({ table }: { table: QueryTable }) {
           <thead>
             <tr>
               {table.columns.map((column) => (
-                <th key={column}>{column}</th>
+                <th key={column} title={column}>
+                  {heading(column)}
+                </th>
               ))}
             </tr>
           </thead>
@@ -116,12 +153,18 @@ function FailedQueries({ steps }: { steps: QueryStep[] }) {
     <div className="failed-queries">
       {steps.map((step, index) => (
         <div key={index} className="failed-query">
-          <span className={`badge badge-${step.problem ?? 'bad_query'}`}>
-            {PROBLEMS[step.problem ?? 'bad_query']}
-          </span>
-          <span className="failed-by">{step.approval === 'edit' ? 'Your query' : "The AI's query"}</span>
+          <div>
+            <span className={`badge badge-${step.problem ?? 'bad_query'}`}>
+              {PROBLEMS[step.problem ?? 'bad_query']}
+            </span>
+            <span className="failed-by">
+              {step.approval === 'edit' ? 'Your query' : 'The AI’s query'}
+            </span>
+          </div>
           <p className="failed-error">{step.error}</p>
-          <code className="failed-sql">{step.sql}</code>
+          <pre className="failed-sql">
+            <Sql code={step.sql} />
+          </pre>
         </div>
       ))}
     </div>
@@ -132,9 +175,15 @@ function Details({ answer }: { answer: Shown }) {
   const parts = [
     answer.model,
     answer.level && `${answer.level} question`,
-    answer.retried_from && `retried after ${answer.retried_from} failed`,
+    answer.retried_from && `retried after ${answer.retried_from}`,
     answer.seconds !== undefined && `${answer.seconds.toFixed(1)} s`,
-  ].filter(Boolean)
+  ].filter((part): part is string => Boolean(part))
   if (parts.length === 0) return null
-  return <p className="details">{parts.join(' · ')}</p>
+  return (
+    <ul className="details">
+      {parts.map((part) => (
+        <li key={part}>{part}</li>
+      ))}
+    </ul>
+  )
 }

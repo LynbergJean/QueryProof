@@ -3,7 +3,9 @@ import { SendIcon } from './icons'
 
 const MAX_LENGTH = 500
 
-export function Composer({ busy, onSend }: { busy: boolean; onSend: (text: string) => void }) {
+type Props = { busy: boolean; autoRun: boolean; onSend: (text: string) => void }
+
+export function Composer({ busy, autoRun, onSend }: Props) {
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
 
@@ -21,6 +23,8 @@ export function Composer({ busy, onSend }: { busy: boolean; onSend: (text: strin
     setText('')
   }
 
+  const left = MAX_LENGTH - text.length
+
   return (
     <form
       className="composer"
@@ -28,6 +32,7 @@ export function Composer({ busy, onSend }: { busy: boolean; onSend: (text: strin
         event.preventDefault()
         submit()
       }}
+      onClick={() => box.current?.focus()}
     >
       <textarea
         ref={box}
@@ -45,12 +50,15 @@ export function Composer({ busy, onSend }: { busy: boolean; onSend: (text: strin
         }}
         aria-label="Your question"
       />
-      {text.length > MAX_LENGTH - 100 && (
-        <span className="count">{MAX_LENGTH - text.length}</span>
-      )}
-      <button type="submit" className="send" disabled={busy || !text.trim()} aria-label="Send">
-        <SendIcon />
-      </button>
+      <div className="composer-row">
+        <span className={`mode ${autoRun ? 'mode-auto' : ''}`}>
+          {autoRun ? 'Queries run automatically' : 'You check each query first'}
+        </span>
+        {left < 100 && <span className={`count ${left < 20 ? 'low' : ''}`}>{left}</span>}
+        <button type="submit" className="send" disabled={busy || !text.trim()} aria-label="Send">
+          <SendIcon size={18} />
+        </button>
+      </div>
     </form>
   )
 }

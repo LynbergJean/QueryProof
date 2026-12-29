@@ -3,11 +3,12 @@ import { ApiError, ask, decide, getAppealStatus, getModels, getSession } from '.
 import { AnswerView, type Shown } from './Answer'
 import { ApprovalCard } from './Approval'
 import { Composer } from './Composer'
-import { Logo } from './icons'
+import { ArrowDownIcon, Logo } from './icons'
 import { ModelMenu } from './ModelMenu'
 import { Restricted } from './Restricted'
 import { go } from './route'
-import type { AppealStatus, Decision, ModelOption, QueryAnswer } from './types'
+import { ThemeSwitch } from './ThemeSwitch'
+import type { AppealStatus, Decision, ModelOption, QueryAnswer, User } from './types'
 
 type Item =
   | { id: number; kind: 'question'; text: string }
@@ -19,11 +20,12 @@ const SUGGESTIONS = [
   'How many flights were cancelled in July 2025?',
   'Which airline had the worst average arrival delay?',
   'What were the five busiest airports by departures?',
-  "How did Delta's fuel costs change over the year?",
+  'How did Delta’s fuel costs change over the year?',
 ]
 
 const MODEL_KEY = 'queryproof-model'
 const AUTO_KEY = 'queryproof-auto-run'
+const NEAR_BOTTOM = 160
 
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never
 type NewItem = WithoutId<Item>
@@ -31,15 +33,23 @@ type NewItem = WithoutId<Item>
 let nextId = 1
 const item = (fields: NewItem): Item => ({ id: nextId++, ...fields }) as Item
 
+function greeting(user: User | null) {
+  const hour = new Date().getHours()
+  const part = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+  const first = user?.full_name?.trim().split(/\s+/)[0]
+  return first ? `${part}, ${first}` : part
+}
+
 type Props = {
   token: string
   chatId: string | null
+  user: User | null
   onStarted: (id: string) => void
   onChatsChanged: () => void
   onSignOut: () => void
 }
 
-export function ChatPage({ token, chatId, onStarted, onChatsChanged, onSignOut }: Props) {
+export function ChatPage({ token, chatId, user, onStarted, onChatsChanged, onSignOut }: Props) {
   const [items, setItems] = useState<Item[]>([])
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(chatId !== null)
@@ -47,8 +57,9 @@ export function ChatPage({ token, chatId, onStarted, onChatsChanged, onSignOut }
   const [model, setModel] = useState(() => localStorage.getItem(MODEL_KEY) ?? 'auto')
   const [autoRun, setAutoRun] = useState(() => localStorage.getItem(AUTO_KEY) === 'true')
   const [restriction, setRestriction] = useState<AppealStatus | null>(null)
+  const [atBottom, setAtBottom] = useState(true)
   const sessionId = useRef<string | null>(chatId)
-  const bottom = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLElement>(null)
 
   const failed = useCallback(
     async (error: unknown) => {
@@ -59,9 +70,13 @@ export function ChatPage({ token, chatId, onStarted, onChatsChanged, onSignOut }
         if (status?.restriction) return setRestriction(status)
       }
       const text =
-        problem.status === 429 && problem.retryAfter
-          ? `You're asking too fast. Try again in ${problem.retryAfter} seconds.`
-          : problem.message
+        problem.status === 403
+          ? 'Your account can’t read any tables yet. An admin needs to give you access, then ask again.'
+          : problem.status === 429 && problem.retryAfter
+          ? `You’re asking too fast. Try again in ${problem.retryAfter} seconds.`
+          : problem.status === 502
+            ? 'The AI didn’t answer. Send the question again in a moment.'
+            : problem.message
       setItems((old) => [...old, item({ kind: 'note', text, error: true })])
     },
     [token, onSignOut],
@@ -95,9 +110,19 @@ export function ChatPage({ token, chatId, onStarted, onChatsChanged, onSignOut }
       .finally(() => setLoading(false))
   }, [chatId, token, failed, items.length])
 
+  const toBottom = useCallback((smooth: boolean) => {
+    const box = scroller.current
+    if (box) box.scrollTo({ top: box.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+  }, [])
+
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [items, busy])
+    if (atBottom) toBottom(items.length > 2)
+  }, [items, busy, atBottom, toBottom])
+
+  function watchScroll() {
+    const box = scroller.current
+    if (box) setAtBottom(box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_BOTTOM)
+  }
 
   function received(answer: QueryAnswer) {
     const fresh = answer.session_id && answer.session_id !== sessionId.current
@@ -123,15 +148,11 @@ export function ChatPage({ token, chatId, onStarted, onChatsChanged, onSignOut }
 
   async function send(question: string) {
     setItems((old) => [...old, item({ kind: 'question', text: question })])
+    setAtBottom(true)
     setBusy(true)
     try {
       received(
-        await ask(token, {
-          question,
-          model,
-          auto_run: autoRun,
-          session_id: sessionId.current,
-        }),
+        await ask(token, { question, model, auto_run: autoRun, session_id: sessionId.current }),
       )
     } catch (error) {
       await failed(error)
@@ -165,38 +186,51 @@ export function ChatPage({ token, chatId, onStarted, onChatsChanged, onSignOut }
   }
 
   const empty = items.length === 0 && !loading
+  const composer = restriction ? (
+    <Restricted token={token} status={restriction} onChanged={setRestriction} />
+  ) : (
+    <Composer busy={busy} onSend={send} autoRun={autoRun} />
+  )
 
   return (
     <div className="chat-page">
       <header className="chat-header">
         <ModelMenu models={models} value={model} onChange={pickModel} />
-        <label className="auto-switch" title="Off: you check every query before it runs">
-          <span>Auto-run queries</span>
-          <button
-            role="switch"
-            aria-checked={autoRun}
-            className={`switch ${autoRun ? 'on' : ''}`}
-            onClick={toggleAuto}
-          >
-            <span />
-          </button>
-        </label>
+        <div className="header-tools">
+          <label className="auto-switch">
+            <span>Auto-run</span>
+            <button
+              role="switch"
+              aria-checked={autoRun}
+              aria-describedby="auto-help"
+              className={`switch ${autoRun ? 'on' : ''}`}
+              onClick={toggleAuto}
+            >
+              <span />
+            </button>
+            <span id="auto-help" className="tooltip" role="tooltip">
+              {autoRun
+                ? 'On: queries run as soon as the AI writes them.'
+                : 'Off: you check every query before it runs.'}
+            </span>
+          </label>
+          <ThemeSwitch />
+        </div>
       </header>
 
-      <main className={`conversation ${empty ? 'empty' : ''}`}>
+      <main className={`conversation ${empty ? 'empty' : ''}`} ref={scroller} onScroll={watchScroll}>
         {empty ? (
           <div className="welcome">
-            <Logo size={44} />
-            <h1>What do you want to know about US air travel?</h1>
-            <p className="muted">
-              Ask in plain words. {autoRun
-                ? 'Queries run as soon as the AI writes them.'
-                : 'You check each query before it runs.'}
-            </p>
+            <h1>{greeting(user)}</h1>
+            <p className="welcome-sub">What do you want to know about US air travel?</p>
+            {composer}
             <div className="suggestions">
               {SUGGESTIONS.map((suggestion) => (
-                <button key={suggestion} disabled={busy || !!restriction}
-                  onClick={() => send(suggestion)}>
+                <button
+                  key={suggestion}
+                  disabled={busy || !!restriction}
+                  onClick={() => send(suggestion)}
+                >
                   {suggestion}
                 </button>
               ))}
@@ -204,7 +238,13 @@ export function ChatPage({ token, chatId, onStarted, onChatsChanged, onSignOut }
           </div>
         ) : (
           <div className="messages">
-            {loading && <p className="muted center">Loading the chat…</p>}
+            {loading && (
+              <div className="skeleton" aria-label="Loading the chat">
+                <span />
+                <span />
+                <span />
+              </div>
+            )}
             {items.map((entry, index) => {
               const mark = items[index - 1]?.kind === 'question' || index === 0
               if (entry.kind === 'question') {
@@ -215,13 +255,16 @@ export function ChatPage({ token, chatId, onStarted, onChatsChanged, onSignOut }
                 )
               }
               if (entry.kind === 'answer') {
-                return <AnswerView key={entry.id} answer={entry.answer} mark={mark} />
+                const approved = items[index - 1]?.kind === 'approval'
+                return (
+                  <AnswerView key={entry.id} answer={entry.answer} mark={mark} approved={approved} />
+                )
               }
               if (entry.kind === 'approval') {
                 return (
                   <div key={entry.id} className="assistant">
                     <span className={`assistant-mark ${mark ? '' : 'hidden'}`}>
-                      <Logo size={22} />
+                      <Logo size={24} />
                     </span>
                     <div className="assistant-body">
                       <ApprovalCard
@@ -234,7 +277,11 @@ export function ChatPage({ token, chatId, onStarted, onChatsChanged, onSignOut }
                 )
               }
               return (
-                <p key={entry.id} className={`chat-note ${entry.error ? 'error' : ''}`}>
+                <p
+                  key={entry.id}
+                  className={`chat-note ${entry.error ? 'error' : ''}`}
+                  role={entry.error ? 'alert' : undefined}
+                >
                   {entry.text}
                 </p>
               )
@@ -242,30 +289,35 @@ export function ChatPage({ token, chatId, onStarted, onChatsChanged, onSignOut }
             {busy && (
               <div className="assistant thinking" aria-live="polite">
                 <span className="assistant-mark">
-                  <Logo size={22} />
+                  <Logo size={24} />
                 </span>
-                <span className="dots" aria-label="Thinking">
-                  <i />
-                  <i />
-                  <i />
-                </span>
+                <span className="thinking-text">Thinking</span>
               </div>
             )}
-            <div ref={bottom} />
           </div>
         )}
       </main>
 
-      <footer className="composer-area">
-        {restriction ? (
-          <Restricted token={token} status={restriction} onChanged={setRestriction} />
-        ) : (
-          <Composer busy={busy} onSend={send} />
-        )}
-        <p className="disclaimer">
-          Answers come from SQL the AI writes. Check the SQL when it matters.
-        </p>
-      </footer>
+      {!empty && (
+        <footer className="composer-area">
+          {!atBottom && (
+            <button
+              className="to-latest"
+              onClick={() => {
+                setAtBottom(true)
+                toBottom(true)
+              }}
+              aria-label="Jump to the latest message"
+            >
+              <ArrowDownIcon size={18} />
+            </button>
+          )}
+          {composer}
+          <p className="disclaimer">
+            Answers come from SQL the AI writes. Check the SQL when it matters.
+          </p>
+        </footer>
+      )}
     </div>
   )
 }

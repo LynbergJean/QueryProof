@@ -1207,31 +1207,68 @@ To run it, start the API on port 8000 as in Part 7, then from `frontend/`:
   port if 8000 is taken.
 
 **`frontend/index.html`** is the one HTML page. React fills in the `root` element.
+- Look at: the small script in the head. It applies a saved light or dark theme before
+  the page draws, so a dark-mode user never sees a white flash first.
 
-**`frontend/src/main.tsx`** starts React and loads both style files. **`frontend/src/App.tsx`**
-shows the sign-in page until there's a token, then the app: the sidebar, and beside it
-the chat or the map.
+**`frontend/src/main.tsx`** starts React and loads the two typefaces and both style files.
+- Your choice: *Geist* for text and *Geist Mono* for SQL and numbers, installed from npm
+  (`@fontsource-variable/...`, free under the OFL licence), so the app doesn't depend on a
+  font website at runtime.
+
+**`frontend/src/App.tsx`** shows the sign-in page until there's a token, then the app: the
+sidebar, and beside it the chat, the map or the admin pages. It wraps everything in the
+theme, so every page can read or change it.
 - Look at: `sessionStorage`. The token is kept until the tab closes, so a refresh doesn't
   sign you out, but it isn't kept forever on a shared computer.
 - Look at: `chatKey`. Each chat gets a fresh `ChatPage`, by giving React a different
   `key`, so nothing from one chat leaks into the next. A chat the page has just started
   keeps its key (`started`), so the answer on screen isn't thrown away when the address
   changes to the new chat.
+- Look at: `PHONE` and `phone-bar`. On a screen under 760px wide the sidebar starts
+  closed and slides over the page when opened, with a dark backdrop, and a slim top bar
+  holds the menu and New chat buttons.
 
+**`frontend/src/theme.ts`** holds the theme: Light, Dark or Match my computer.
+- Look at: `useTheme`. The choice is saved in `localStorage` and set as `data-theme` on the
+  page. "Match my computer" removes it, and the colours follow the system setting, even
+  if it changes while the app is open.
+- Look at: `ThemeContext`. Any part of the app can read the theme without it being passed
+  down by hand. The map uses it to draw React Flow in dark mode.
+
+**`frontend/src/ThemeSwitch.tsx`** is the theme control: a sun, moon or screen icon in the
+top bar that opens a menu, and a three-button switch in the account menu.
+
+**`frontend/src/popover.ts`** opens and closes a small menu, and closes it on a click
+outside or the Escape key. Every menu in the app uses it.
+
+**`frontend/src/AuthPage.tsx`** is sign-in and sign-up, on one page with two tabs.
+- Look at: `BOARD`. The left side is an airport departures board whose letters flip in.
+  Its answers are real: each comes from a question the eval graded right in run
+  `20261228-195217`. It is the one bold piece of the design; the rest stays quiet.
+- Look at: `register`, then `signIn`. Creating an account signs you in straight away.
+- Look at: the errors. A wrong password and a taken email get plain messages that say
+  what to do next, not the API's codes.
 **`frontend/src/route.ts`** gives each chat its own address, like `#/chat/<id>`, so the
 browser's back button and a refresh work. It uses the part after `#`, so no server
 settings are needed for it.
 
 **`frontend/src/Sidebar.tsx`** is the column on the left, laid out like ChatGPT's: New
-chat, the database map, the chats grouped by date, and the account with sign-out.
-- Look at: `ChatLink`. Each chat can be renamed in place, or deleted. Delete asks
-  "Delete for good?" in the menu itself, not in a browser pop-up.
-- Look at: `rail`. Closing the sidebar leaves a thin strip with two buttons, and the
-  choice is remembered.
+chat, search, the database map, Admin for admins, the chats grouped by date, and the
+account at the bottom.
+- Look at: `query`. Search filters the chats by title as you type.
+- Look at: `Account`. Clicking your name opens a menu with your email, the theme switch
+  and Sign out.
+- Look at: `ChatLink`. Each chat can be renamed in place, or deleted. Delete asks "Click
+  again to delete" in the menu itself, not in a browser pop-up.
+- Look at: `rail`. Closing the sidebar leaves a thin strip of icons, and the choice is
+  remembered.
 
 **`frontend/src/dates.ts`** sorts chats into Today, Yesterday, Previous 7 days and Older.
 
-**`frontend/src/ChatPage.tsx`** is the chat.
+**`frontend/src/ChatPage.tsx`** is the chat. A new chat greets you by first name, with the
+question box in the middle and a few example questions under it.
+- Look at: `atBottom`. The page follows new messages only while you're at the bottom. If
+  you scroll up to read, it stays put, and a round arrow button takes you back down.
 - Look at: `items`. The conversation is a list of questions, answers, approval cards and
   notes. A chat opened from the sidebar is loaded from `GET /sessions/{id}`.
 - Look at: `received`. A first answer brings a new chat's id; the page moves to that
@@ -1243,9 +1280,13 @@ chat, the database map, the chats grouped by date, and the account with sign-out
   `localStorage`. Auto-run is off at first, so every query waits for approval.
 
 **`frontend/src/Answer.tsx`** shows one answer: a label when it was blocked or couldn't be
-answered, the text, the result table, the SQL (folded, with Copy), any query that failed
-and why (No access, Not allowed or Query error, and whose query it was), and a line with
-the model, how hard the router judged it, and the time.
+answered, the text, the result table, the coloured SQL with Copy, any query that failed
+and why (No access, Not allowed or Query error, and whose query it was), a Copy button
+for the answer, and the model, how hard the router judged it, and the time.
+- Look at: `heading`. Oracle names columns like `AVG_ARRIVAL_DELAY`; the table shows
+  "Avg arrival delay", with the real name on hover.
+- Look at: `approved`. When you approved the query in the card just above, the answer's
+  SQL starts folded, as "SQL you approved", so it isn't shown twice.
 
 **`frontend/src/Approval.tsx`** is the card for queries waiting for approval. The SQL is
 in an editable box. "Run it" approves it; changing the text turns the button into "Run
@@ -1274,15 +1315,28 @@ waiting in each.
   the page. The API refuses everyone else anyway (`403`), so hiding it is for tidiness,
   not safety.
 
-**`frontend/src/icons.tsx`** holds the small line icons and QueryProof's own logo.
+**`frontend/src/icons.tsx`** holds the small line icons and QueryProof's logo: lines of
+text with a check mark, on airport-sign yellow. **`frontend/public/favicon.svg`** is the
+same logo for the browser tab.
+
+**`frontend/src/Sql.tsx`** colours SQL: keywords, text in quotes, numbers and comments. It
+splits the query with one regular expression, so it needs no library.
+
+**`frontend/src/CodeEditor.tsx`** is the SQL box in the approval card, with colours while
+you type. The trick: the coloured SQL sits behind a see-through text box with the same
+font and spacing, so you type in the box and see the colours through it.
 
 **`frontend/src/chat.css`** styles the app like ChatGPT: a light grey sidebar, a centred
 column of messages, the user's questions in grey bubbles on the right, answers on the
-left, and a round question box at the bottom.
-- Look at: `prefers-color-scheme: dark`. The colours are variables, and a dark set takes
-  over when the computer is in dark mode.
-- Look at: `prefers-reduced-motion`. The "thinking" dots stop moving for people who turn
-  animation off.
+left, and a round question box, in the middle of the screen for a new chat and at the
+bottom once it starts.
+- Look at: `.menu`, `.segments` and `.tooltip`. The menus, the theme switch and the
+  Auto-run explanation share one look.
+- Look at: `.code-editor`. The two layers of the coloured editor sit in one grid cell, so
+  they always line up.
+- Your choice: one accent colour, airport-sign yellow, used only for the logo, the SQL
+  mark on approval cards, counts and the focus ring. Buttons are ink black, as ChatGPT's
+  are, so the yellow means something when it appears.
 
 **`frontend/src/api.ts`** is the only file that talks to the API. It has a function for
 each endpoint the app uses: questions and decisions, chats, appeals, and the admin lists.
@@ -1294,9 +1348,6 @@ each endpoint the app uses: questions and decisions, chats, appeals, and the adm
 
 **`frontend/src/types.ts`** describes what the API sends, matching the Pydantic models in
 `backend/app/models/`: the map, answers and their queries, decisions, chats and appeals.
-
-**`frontend/src/LoginPage.tsx`** is the sign-in form. A wrong password shows the API's
-message: "Wrong email or password."
 
 **`frontend/src/MapPage.tsx`** is the map.
 - Look at: `nodes` and `edges`. Each table is a *node*. Each foreign key is an *edge*,
@@ -1322,9 +1373,15 @@ a link's line starts or ends.
   tables they point to on the right. On the full map, 15 tables point to others, which
   made one column far too tall, so a tall column is wrapped into several side by side.
 
-**`frontend/src/index.css`** holds the styles.
+**`frontend/src/index.css`** holds the colour tokens, the base styles, the sign-in page and
+the map.
+- Look at: `light-dark(...)`. Every colour is written once with its light and its dark
+  value. `color-scheme` picks which one shows, from `data-theme` or the computer's setting,
+  so the whole app, the map included, switches at once.
 - Look at: `.primary`. Button styles apply only to the app's own buttons. A first
   version styled every `button`, which turned React Flow's zoom buttons into blank boxes.
+- Look at: `prefers-reduced-motion`. The board, menus and thinking shimmer stop moving
+  for people who turn animation off.
 
 **`frontend/.oxlintrc.json`** sets up *oxlint*, which checks for common mistakes, such as
 breaking React's rules for hooks. **`frontend/tsconfig.json`**,
