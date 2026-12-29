@@ -1161,6 +1161,11 @@ and Caddy.
 - Look at: `environment` under `backend`. The same settings file as on a laptop, with the
   database addresses changed to the containers' names.
 
+**`deploy/make_env.py`** writes the server's settings file from `.env.example`, with new
+random passwords and secrets made on the server itself, so they never pass through a laptop
+or a chat. It refuses to replace a settings file that's already there, and it leaves the
+Gemini key empty for the owner to fill in.
+
 **`deploy/setup-server.sh`** runs once when the server is first created (*user data*). It
 adds 2 GB of swap, installs Docker and git, and installs uv.
 
