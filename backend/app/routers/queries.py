@@ -212,6 +212,25 @@ async def reply(
     )
     await log_issues(db, user_id, answer)
     session_id = session.id if session else None
+    table = None
+    if answer.result is not None:
+        table = QueryTable(
+            columns=answer.result.columns,
+            rows=[list(row) for row in answer.result.rows],
+            truncated=answer.result.truncated,
+        )
+    queries = [
+        QueryStep(
+            sql=step.input["query"],
+            proposed=step.input.get("proposed"),
+            ok=step.ok,
+            problem=step.problem,
+            error=step.error,
+            approval=step.approval,
+        )
+        for step in answer.steps
+        if step.tool == "run_sql" and isinstance(step.input.get("query"), str)
+    ]
     if session_id is not None:
         turn = SessionTurn(
             question=answer.question,
@@ -221,6 +240,11 @@ async def reply(
             model=used,
             thread_id=answer.thread_id,
             pending=answer.pending if answer.status == "needs_approval" else [],
+            table=table,
+            queries=queries,
+            seconds=round(answer.seconds, 1),
+            level=answer.routing.difficulty if answer.routing else None,
+            retried_from=retried_from,
         )
         tokens = sum(vars(answer.usage).values())
         await sessions.add_turn(db, session_id, turn, tokens, datetime.now(UTC))
@@ -242,25 +266,6 @@ async def reply(
     )
     if restriction is not None:
         answer.text = f"{answer.text} {moderation.refusal(restriction)[0]}".strip()
-    table = None
-    if answer.result is not None:
-        table = QueryTable(
-            columns=answer.result.columns,
-            rows=[list(row) for row in answer.result.rows],
-            truncated=answer.result.truncated,
-        )
-    queries = [
-        QueryStep(
-            sql=step.input["query"],
-            proposed=step.input.get("proposed"),
-            ok=step.ok,
-            problem=step.problem,
-            error=step.error,
-            approval=step.approval,
-        )
-        for step in answer.steps
-        if step.tool == "run_sql" and isinstance(step.input.get("query"), str)
-    ]
     return QueryAnswer(
         status=answer.status,
         answer=answer.text,

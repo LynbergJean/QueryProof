@@ -52,11 +52,14 @@ async def list_for(db: AsyncDatabase, user_id: str) -> list[SessionListItem]:
 async def add_turn(
     db: AsyncDatabase, session_id: str, turn: SessionTurn, tokens: int, at: datetime
 ) -> None:
+    document = turn.model_dump()
+    if turn.table is not None:
+        document["table"] = turn.table.model_dump(mode="json")
     if turn.thread_id is not None:
         replaced = await db.sessions.update_one(
             {"_id": ObjectId(session_id), "turns.thread_id": turn.thread_id},
             {
-                "$set": {"turns.$": turn.model_dump(), "updated_at": at},
+                "$set": {"turns.$": document, "updated_at": at},
                 "$inc": {"tokens": tokens},
             },
         )
@@ -65,7 +68,7 @@ async def add_turn(
     await db.sessions.update_one(
         {"_id": ObjectId(session_id)},
         {
-            "$push": {"turns": turn.model_dump()},
+            "$push": {"turns": document},
             "$inc": {"tokens": tokens},
             "$set": {"updated_at": at},
         },
