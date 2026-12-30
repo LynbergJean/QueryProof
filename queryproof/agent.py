@@ -197,6 +197,7 @@ class Answer:
     retry: Retry | None = None
     thread_id: str | None = None
     pending: list[str] = field(default_factory=list)
+    results: dict[str, Result] = field(default_factory=dict)
     cost_usd: float = 0.0
     seconds: float = 0.0
 
@@ -422,6 +423,7 @@ class Agent:
         if paused:
             answer.status, answer.pending = "needs_approval", paused[0].value["queries"]
         answer.sql, answer.result = state.get("sql"), state.get("result")
+        answer.results = state["results"]
         answer.steps, answer.usage = state["steps"], state["usage"]
         answer.screening, answer.routing = state.get("screening"), state.get("routing")
         answer.retry = state.get("retry")
