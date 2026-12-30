@@ -568,6 +568,8 @@ question and gets an answer.
 - Look at: `SESSION_TOKEN_LIMIT`. When a chat has used this many tokens, the next
   question starts a new chat that carries a summary of the old one (`carried_over` in
   the answer). The context stays small, so each question stays cheap.
+- Look at: `preview`. Each query that ran comes back with its first `PREVIEW_ROWS` rows,
+  so the page can show what every step found. Only a few rows, so a chat stays small.
 - Look at: `issues_in` and `log_issues`. Every failed, edited or revised query is saved
   for review. A question that waits is answered over several requests and its steps
   pile up, so `steps_logged` in `query_threads` remembers how many were saved already,
@@ -1286,6 +1288,11 @@ question box in the middle and a few example questions under it.
   tables and details, and a question still waiting comes back as its approval card.
   Queries you already decided come back as `decided` cards (`decisionOf` reads your
   decision from each saved query), so a reopened chat shows the same steps as before.
+- Look at: `Steps` in `Answer.tsx`. Every query the AI ran for an answer is listed in
+  order: who ran it (the AI, you approved it, your own query, or sent back), the SQL cut to
+  a few lines (`snippet`, with "Show the whole query"), and the first rows it returned. A
+  failed query shows its reason in the same list. You can follow how the AI got to its
+  answer, not only the last query.
 - Look at: `working`. While you wait, the page says what is happening: "Thinking" for a
   new question, and that the approved query is running after you approve one.
 - Look at: `received`. A first answer brings a new chat's id; the page moves to that
