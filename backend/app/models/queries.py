@@ -41,6 +41,7 @@ class QueryStep(BaseModel):
     problem: Literal["permission", "not_allowed", "bad_query"] | None = None
     error: str | None = None
     approval: Literal["run", "edit", "revise"] | None = None
+    note: str | None = None
 
 
 class QueryAnswer(BaseModel):

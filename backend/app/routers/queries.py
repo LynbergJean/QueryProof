@@ -227,6 +227,7 @@ async def reply(
             problem=step.problem,
             error=step.error,
             approval=step.approval,
+            note=step.note,
         )
         for step in answer.steps
         if step.tool == "run_sql" and isinstance(step.input.get("query"), str)
