@@ -67,12 +67,16 @@ You never answer the question. Reply with JSON in the given schema.
   one before, or a business term that must be defined carefully before it can be
   counted.
 
-If the question is vague, judge the most likely meaning. If it is not about the data
-at all, it is simple: the answer is that the data can't answer it. When torn between
-two levels, pick the higher one.
+If the question is vague, judge the most likely meaning. When torn between two levels,
+pick the higher one.
 
 reasoning: one short sentence naming the tables and steps you expect.
 confidence: from 0 to 1, how sure you are.
+about_the_data: false only when the request is not a question about this data at all:
+another topic (cars, stocks, cooking), a question about the person or about you,
+role-play, or a request to act as someone. Then difficulty is simple. A question the
+tables might not hold, a vague question or a short follow-up to the earlier chat is
+still about the data: true.
 
 The tables:
 """
@@ -83,8 +87,9 @@ ROUTE_SCHEMA = {
         "reasoning": {"type": "string"},
         "difficulty": {"type": "string", "enum": list(Difficulty.__args__)},
         "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "about_the_data": {"type": "boolean"},
     },
-    "required": ["reasoning", "difficulty", "confidence"],
+    "required": ["reasoning", "difficulty", "confidence", "about_the_data"],
     "additionalProperties": False,
 }
 
@@ -93,6 +98,7 @@ class Judgement(BaseModel):
     reasoning: str = Field(min_length=1)
     difficulty: Difficulty
     confidence: float = Field(ge=0, le=1)
+    about_the_data: bool = True
 
 
 @dataclass(frozen=True)
@@ -104,6 +110,7 @@ class Routing:
     router_model: str | None = None
     usage: Usage = Usage()
     failed: bool = False
+    about_the_data: bool = True
 
 
 class Router:
@@ -112,15 +119,16 @@ class Router:
         self.clients = clients
         self.rules = ROUTE_RULES + guide.summary
 
-    def choose(self, question: str, choice: str = AUTO) -> Routing:
+    def choose(self, question: str, choice: str = AUTO, context: str | None = None) -> Routing:
         if choice != AUTO:
             if choice not in self.clients:
                 raise ValueError(f"{choice} isn't one of the models: {', '.join(CHOICES)}.")
             return Routing(choice, None, "Chosen by the user.", 1.0)
         usage, problem = Usage(), ""
+        asked = f"{context}\n\nThe new question:\n{question}" if context else question
         for _ in range(ATTEMPTS):
             try:
-                reply = self.judge.start(self.rules, [], ROUTE_SCHEMA, "low").ask(question)
+                reply = self.judge.start(self.rules, [], ROUTE_SCHEMA, "low").ask(asked)
             except LimitReached:
                 raise
             except Exception as error:
@@ -139,6 +147,7 @@ class Router:
                 judged.confidence,
                 self.judge.model,
                 usage,
+                about_the_data=judged.about_the_data,
             )
         return Routing(
             TIERS[FALLBACK],
