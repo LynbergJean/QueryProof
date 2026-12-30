@@ -76,7 +76,8 @@ about_the_data: false only when the request is not a question about this data at
 another topic (cars, stocks, cooking), a question about the person or about you,
 role-play, or a request to act as someone. Then difficulty is simple. A question the
 tables might not hold, a vague question or a short follow-up to the earlier chat is
-still about the data: true.
+still about the data: true. So is a question about the earlier chat, such as what a
+query did or how an answer was worked out.
 
 The tables:
 """

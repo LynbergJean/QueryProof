@@ -78,7 +78,9 @@ rows. Every number in your answer must come from a query result, not from memory
 If a query fails, read the error and fix the query. Run only queries that read data
 the answer needs: never put your answer, a status or a message inside a query.
 If the request is not a question about this data, finish with cannot_answer at once,
-without running any query.
+without running any query. A question about the earlier chat, such as what a query
+did or how an answer was worked out, is about this data: answer it from the earlier
+chat, and if it needs no new query, finish with answered and leave sql null.
 
 Finish with one of these statuses:
 - answered: you ran a query that answers the question. Put that query in sql,
@@ -619,6 +621,8 @@ class Agent:
         text, sql = reply.final["answer"], reply.final["sql"]
         if reply.final["status"] != "answered":
             return {"status": reply.final["status"], "text": text, "sql": sql}
+        if sql is None and state.get("context"):
+            return {"status": "answered", "text": text, "sql": None}
         sql = state["replaced"].get(sql, sql)
         if not state["auto_run"] and sql not in state["results"]:
             return {"text": "The final query was never approved, so it did not run.", "sql": sql}
