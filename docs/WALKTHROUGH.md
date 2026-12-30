@@ -9,6 +9,10 @@ evals then measure how often that answer is right.
 
 ## Part 1: the database
 
+**`README.md`** is the front page on GitHub: what QueryProof does, a diagram, the scores
+from saved runs, and how to run the database, the evals and the web app. Update it when a
+feature or a score changes; every score in it must name its run.
+
 **`docker-compose.yml`** starts Oracle Database Free on your machine. *Docker* runs a
 program in a sealed box, so everyone gets the same version. Look at the pinned
 version number. That is what makes the project reproducible.
