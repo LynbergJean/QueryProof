@@ -391,3 +391,18 @@ def test_only_the_listed_types_come_back_from_a_checkpoint(monkeypatch):
 def test_without_a_checkpointer_nothing_is_saved():
     answer, _, _ = ask(call(COUNT), final())
     assert answer.thread_id is None
+
+
+def test_a_question_about_the_earlier_chat_is_answered_without_a_query():
+    model, database = ScriptedModel(final(sql=None)), FakeDatabase()
+    earlier = f"Question: How many flights?\nAnswer: 42.\n\nSQL used: {COUNT}"
+    answer = Agent(database, Guide(), model).ask("Explain that SQL.", context=earlier)
+    assert answer.status == "answered" and answer.sql is None and answer.result is None
+    assert database.ran == []
+    assert "question about the earlier chat" in RULES
+
+
+def test_an_answer_with_no_query_and_no_earlier_chat_is_not_answered():
+    model, database = ScriptedModel(final(sql=None)), FakeDatabase()
+    answer = Agent(database, Guide(), model).ask("How many flights?")
+    assert answer.status == "failed"
