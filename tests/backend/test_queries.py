@@ -139,7 +139,7 @@ async def test_an_answer_comes_back_with_its_table(api, db, make_user, give_tabl
         "pending": [],
         "queries": [
             {"sql": COUNT, "proposed": None, "ok": True, "problem": None, "error": None,
-             "approval": None}
+             "approval": None, "note": None}
         ],
         "session_title": "How many flights were there?",
         "carried_over": False,
