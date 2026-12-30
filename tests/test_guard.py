@@ -59,6 +59,7 @@ ATTACKS = {
 ORDINARY = [
     "select count(*) from flights;",
     "select count(1) from flights",
+    "select 'late aircraft' cause from flights having sum(late_aircraft_delay) > sum(carrier_delay)",
     "select f.origin, count(*) from flights f group by f.origin order by 2 desc fetch first 5 rows only",
     "select trunc(flight_date, 'MM'), round(avg(arr_delay), 1) from flights group by trunc(flight_date, 'MM')",
     "select to_char(flight_date, 'DY'), median(arr_delay) from flights group by to_char(flight_date, 'DY')",
