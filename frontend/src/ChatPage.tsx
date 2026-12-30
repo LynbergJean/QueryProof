@@ -13,7 +13,7 @@ import type { AppealStatus, Decision, ModelOption, QueryAnswer, User } from './t
 type Item =
   | { id: number; kind: 'question'; text: string }
   | { id: number; kind: 'answer'; answer: Shown }
-  | { id: number; kind: 'approval'; answer: QueryAnswer; decided: boolean }
+  | { id: number; kind: 'approval'; threadId: string; pending: string[]; decided: boolean }
   | { id: number; kind: 'note'; text: string; error?: boolean }
 
 const SUGGESTIONS = [
@@ -32,6 +32,8 @@ type NewItem = WithoutId<Item>
 
 let nextId = 1
 const item = (fields: NewItem): Item => ({ id: nextId++, ...fields }) as Item
+const waiting = (threadId: string, pending: string[]) =>
+  item({ kind: 'approval', threadId, pending, decided: false })
 
 function greeting(user: User | null) {
   const hour = new Date().getHours()
@@ -99,7 +101,11 @@ export function ChatPage({ token, chatId, user, onStarted, onChatsChanged, onSig
         }
         for (const turn of session.turns) {
           loaded.push(item({ kind: 'question', text: turn.question }))
-          loaded.push(item({ kind: 'answer', answer: turn }))
+          loaded.push(
+            turn.status === 'needs_approval' && turn.thread_id
+              ? waiting(turn.thread_id, turn.pending)
+              : item({ kind: 'answer', answer: turn }),
+          )
         }
         setItems(loaded)
       })
@@ -132,8 +138,8 @@ export function ChatPage({ token, chatId, user, onStarted, onChatsChanged, onSig
         next.push(item({ kind: 'note', text: 'This chat was full, so it carries on in a new one.' }))
       }
       next.push(
-        answer.status === 'needs_approval'
-          ? item({ kind: 'approval', answer, decided: false })
+        answer.status === 'needs_approval' && answer.thread_id
+          ? waiting(answer.thread_id, answer.pending)
           : item({ kind: 'answer', answer }),
       )
       return next
@@ -167,7 +173,7 @@ export function ChatPage({ token, chatId, user, onStarted, onChatsChanged, onSig
     )
     setBusy(true)
     try {
-      received(await decide(token, approval.answer.thread_id!, decisions))
+      received(await decide(token, approval.threadId, decisions))
     } catch (error) {
       await failed(error)
     } finally {
@@ -268,7 +274,7 @@ export function ChatPage({ token, chatId, user, onStarted, onChatsChanged, onSig
                     </span>
                     <div className="assistant-body">
                       <ApprovalCard
-                        pending={entry.answer.pending}
+                        pending={entry.pending}
                         busy={busy || entry.decided}
                         onDecide={(decisions) => decideFor(entry, decisions)}
                       />

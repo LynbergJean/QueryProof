@@ -99,6 +99,8 @@ export type SessionTurn = {
   sql: string | null
   status: Status
   model: string | null
+  thread_id: string | null
+  pending: string[]
   at: string
 }
 
