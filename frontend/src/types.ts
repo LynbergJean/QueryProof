@@ -101,6 +101,11 @@ export type SessionTurn = {
   model: string | null
   thread_id: string | null
   pending: string[]
+  table: QueryTable | null
+  queries: QueryStep[]
+  seconds: number | null
+  level: string | null
+  retried_from: string | null
   at: string
 }
 

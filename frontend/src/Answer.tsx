@@ -19,7 +19,9 @@ const NOTICES: Partial<Record<Status, string>> = {
 const SHOWN_ROWS = 50
 
 export type Shown = Pick<QueryAnswer, 'status' | 'answer' | 'sql' | 'model'> &
-  Partial<Pick<QueryAnswer, 'table' | 'seconds' | 'level' | 'retried_from' | 'queries'>>
+  Partial<Pick<QueryAnswer, 'table' | 'level' | 'retried_from' | 'queries'>> & {
+    seconds?: number | null
+  }
 
 export function AnswerView({
   answer,
@@ -176,7 +178,7 @@ function Details({ answer }: { answer: Shown }) {
     answer.model,
     answer.level && `${answer.level} question`,
     answer.retried_from && `retried after ${answer.retried_from}`,
-    answer.seconds !== undefined && `${answer.seconds.toFixed(1)} s`,
+    answer.seconds != null && `${answer.seconds.toFixed(1)} s`,
   ].filter((part): part is string => Boolean(part))
   if (parts.length === 0) return null
   return (

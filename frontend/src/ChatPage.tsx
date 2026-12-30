@@ -261,7 +261,9 @@ export function ChatPage({ token, chatId, user, onStarted, onChatsChanged, onSig
                 )
               }
               if (entry.kind === 'answer') {
-                const approved = items[index - 1]?.kind === 'approval'
+                const approved =
+                  items[index - 1]?.kind === 'approval' ||
+                  (entry.answer.queries ?? []).some((step) => step.approval === 'run' || step.approval === 'edit')
                 return (
                   <AnswerView key={entry.id} answer={entry.answer} mark={mark} approved={approved} />
                 )
