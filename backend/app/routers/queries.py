@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from pymongo.asynchronous.database import AsyncDatabase
 from queryproof.agent import Answer, Decision, Step
+from queryproof.database import Result
 from queryproof.routing import AUTO, TIERS
 from queryproof.screening import Screening
 from queryproof.sessions import Turn, context, fallback_title, plain_summary
@@ -139,6 +140,7 @@ async def log_issues(db: AsyncDatabase, user_id: str, answer: Answer) -> None:
 
 
 CONTEXT_STATUSES = ("answered", "needs_clarification", "cannot_answer")
+PREVIEW_ROWS = 5
 
 
 def turns_of(session: Session | None) -> list[Turn]:
@@ -188,6 +190,17 @@ async def new_session(
     return await sessions.create(db, Session(user_id=user_id, title=title))
 
 
+def preview(result: Result | None) -> QueryTable | None:
+    """The first few rows of a query's result, to show how the answer was reached."""
+    if result is None:
+        return None
+    return QueryTable(
+        columns=result.columns,
+        rows=[list(row) for row in result.rows[:PREVIEW_ROWS]],
+        truncated=len(result.rows) > PREVIEW_ROWS or result.truncated,
+    )
+
+
 async def reply(
     db: AsyncDatabase,
     user_id: str,
@@ -222,6 +235,7 @@ async def reply(
     queries = [
         QueryStep(
             sql=step.input["query"],
+            preview=preview(answer.results.get(step.input["query"])) if step.ok else None,
             proposed=step.input.get("proposed"),
             ok=step.ok,
             problem=step.problem,

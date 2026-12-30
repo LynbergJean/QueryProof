@@ -52,9 +52,7 @@ async def list_for(db: AsyncDatabase, user_id: str) -> list[SessionListItem]:
 async def add_turn(
     db: AsyncDatabase, session_id: str, turn: SessionTurn, tokens: int, at: datetime
 ) -> None:
-    document = turn.model_dump()
-    if turn.table is not None:
-        document["table"] = turn.table.model_dump(mode="json")
+    document = turn.model_dump(mode="json") | {"at": turn.at}
     if turn.thread_id is not None:
         replaced = await db.sessions.update_one(
             {"_id": ObjectId(session_id), "turns.thread_id": turn.thread_id},

@@ -36,6 +36,7 @@ class QueryTable(BaseModel):
 
 class QueryStep(BaseModel):
     sql: str
+    preview: QueryTable | None = None
     proposed: str | None = None
     ok: bool
     problem: Literal["permission", "not_allowed", "bad_query"] | None = None
