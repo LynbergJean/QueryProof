@@ -70,7 +70,10 @@ You answer questions about a database of US air travel by writing Oracle SQL.
 
 Use run_sql to get data. It accepts one SELECT at a time and returns at most 200
 rows. Every number in your answer must come from a query result, not from memory.
-If a query fails, read the error and fix the query.
+If a query fails, read the error and fix the query. Run only queries that read data
+the answer needs: never put your answer, a status or a message inside a query.
+If the request is not a question about this data, finish with cannot_answer at once,
+without running any query.
 
 Finish with one of these statuses:
 - answered: you ran a query that answers the question. Put that query in sql,
@@ -501,12 +504,24 @@ class Agent:
             return "finish"
         if state["tool_rounds"] >= MAX_TURNS:
             return "give_up"
-        if not state["auto_run"] and _queries(calls):
+        if not state["auto_run"] and self._to_approve(calls):
             return "approve"
         return "run_tools"
 
+    def _to_approve(self, calls: list[ToolCall]) -> list[ToolCall]:
+        """The queries a person should see: those the guard would let run. A query it
+        refuses goes straight back to the model with the reason, without asking anyone."""
+        approvable = []
+        for call in _queries(calls):
+            try:
+                self.database.check_query(call.input["query"])
+            except UnsafeQuery:
+                continue
+            approvable.append(call)
+        return approvable
+
     def _approve(self, state: State) -> dict:
-        calls = _queries(state["reply"].calls)
+        calls = self._to_approve(state["reply"].calls)
         decisions = interrupt({"queries": [call.input["query"] for call in calls]})
         update = {"decisions": dict(zip((call.id for call in calls), decisions))}
         notes = [decision.note for decision in decisions if decision.action == "revise"]

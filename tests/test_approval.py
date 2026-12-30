@@ -167,3 +167,37 @@ def test_each_failure_has_a_reason(error, why):
 def test_the_guard_calls_writes_not_allowed(sql):
     with pytest.raises(NotAllowed):
         check(sql, Guide().tables)
+
+
+def test_a_query_the_guard_refuses_goes_back_to_the_ai_without_asking():
+    stuffed = "select 'cannot_answer' as status from dual"
+    agent, model, database = approving(call(stuffed), final(status="cannot_answer", sql=None))
+    answer = agent.ask(QUESTION, auto_run=False)
+    assert answer.status == "cannot_answer" and answer.pending == []
+    assert model.results[0][0].ok is False and database.ran == []
+    assert "project's tables" in model.results[0][0].output
+
+
+def test_only_the_queries_the_guard_allows_wait_for_approval():
+    from queryproof.models import Reply, ToolCall, Usage
+
+    both = Reply(
+        calls=[
+            ToolCall("bad", "run_sql", {"query": "delete from flights"}),
+            ToolCall("good", "run_sql", {"query": COUNT}),
+        ],
+        usage=Usage(100, 0, 0, 10),
+    )
+    agent, model, database = approving(both, final())
+    waiting = agent.ask(QUESTION, auto_run=False)
+    assert waiting.pending == [COUNT]
+    answer = agent.resume(waiting.thread_id, [Decision("run")])
+    assert answer.status == "answered" and database.ran == [COUNT]
+    refused = next(step for step in answer.steps if step.problem == "not_allowed")
+    assert refused.input == {"query": "delete from flights"} and refused.approval is None
+
+
+def test_the_rules_say_never_to_hide_an_answer_in_a_query():
+    from queryproof.agent import RULES
+
+    assert "never put your answer" in RULES and "without running any query" in RULES
