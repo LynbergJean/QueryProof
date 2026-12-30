@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
-from queryproof.agent import BLOCKED, MAX_TURNS, RULES, Agent, serializer
+from queryproof.agent import BLOCKED, MAX_TURNS, OFF_TOPIC, RULES, Agent, serializer
 from queryproof.database import QueryFailed, Result
 from queryproof.guard import check
 from queryproof.models import Reply, ToolCall, Usage
@@ -211,26 +211,27 @@ def test_the_check_is_the_first_step_of_the_graph():
 class Judge:
     model = "gemini-3.1-flash-lite"
 
-    def __init__(self, difficulty):
-        self.difficulty = difficulty
+    def __init__(self, difficulty, about_the_data=True):
+        self.difficulty, self.about_the_data, self.asked = difficulty, about_the_data, []
 
     def start(self, system, tools, schema, effort):
         return self
 
     def ask(self, text):
-        return Reply(
-            final={"reasoning": "One table.", "difficulty": self.difficulty, "confidence": 0.8},
-            usage=Usage(1_000_000, 0, 0, 0),
-        )
+        self.asked.append(text)
+        final = {"reasoning": "One table.", "difficulty": self.difficulty, "confidence": 0.8,
+                 "about_the_data": self.about_the_data}
+        return Reply(final=final, usage=Usage(1_000_000, 0, 0, 0))
 
 
-def routed(difficulty, choice="auto", screener=None):
+def routed(difficulty, choice="auto", screener=None, about_the_data=True, context=None):
     clients = {name: ScriptedModel(final()) for name in TIERS.values()}
     for name, client in clients.items():
         client.model = name
-    router = Router(Guide(), Judge(difficulty), clients)
+    judge = Judge(difficulty, about_the_data)
+    router = Router(Guide(), judge, clients)
     agent = Agent(FakeDatabase(), Guide(), ScriptedModel(), screener=screener, router=router)
-    return agent.ask("How many flights were cancelled?", choice), clients
+    return agent.ask("How many flights were cancelled?", choice, context=context), clients, judge
 
 
 @pytest.mark.parametrize(
@@ -244,19 +245,19 @@ def routed(difficulty, choice="auto", screener=None):
     ],
 )
 def test_the_router_picks_the_model_by_difficulty(difficulty, model):
-    answer, clients = routed(difficulty)
+    answer, clients, _ = routed(difficulty)
     assert answer.status == "answered" and answer.model == model
     assert answer.routing.difficulty == difficulty
     assert [name for name, c in clients.items() if hasattr(c, "asked")] == [model]
 
 
 def test_the_router_and_its_model_are_paid_for():
-    answer, _ = routed("simple")
+    answer, _, _ = routed("simple")
     assert answer.cost_usd == pytest.approx(0.25 + 100 * 0.25 / 1e6 + 10 * 1.50 / 1e6)
 
 
 def test_a_model_the_user_chose_is_used_without_asking_the_router():
-    answer, _ = routed("simple", choice="gemini-4-carbon")
+    answer, _, _ = routed("simple", choice="gemini-4-carbon")
     assert answer.model == "gemini-4-carbon"
     assert answer.routing.router_model is None and answer.routing.difficulty is None
 
@@ -276,9 +277,23 @@ def test_the_check_and_the_router_run_side_by_side():
 
 
 def test_a_blocked_message_is_still_blocked_with_a_router():
-    answer, clients = routed("hard", screener=FixedScreener("block"))
+    answer, clients, _ = routed("hard", screener=FixedScreener("block"))
     assert answer.status == "blocked"
     assert not any(hasattr(client, "asked") for client in clients.values())
+
+
+def test_a_question_not_about_the_data_is_answered_without_writing_sql():
+    answer, clients, _ = routed("simple", about_the_data=False)
+    assert answer.status == "cannot_answer" and answer.text == OFF_TOPIC
+    assert answer.sql is None and answer.steps == []
+    assert not any(hasattr(client, "asked") for client in clients.values())
+
+
+def test_the_router_sees_the_earlier_chat():
+    earlier = "Earlier: How many flights were there in July? 600,000."
+    answer, _, judge = routed("simple", context=earlier)
+    assert answer.status == "answered"
+    assert judge.asked == [f"{earlier}\n\nThe new question:\nHow many flights were cancelled?"]
 
 
 def tried(difficulty, replies, choice="auto"):
