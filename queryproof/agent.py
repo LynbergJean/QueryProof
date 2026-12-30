@@ -65,6 +65,10 @@ ROWS_SHOWN = 50
 
 BLOCKED = "The safety check blocked this message. Ask a question about the air travel data."
 WITHHELD = "The answer was withheld because it repeated the system's own instructions."
+OFF_TOPIC = (
+    "This isn't a question about the US air travel data, so I can't answer it. Ask about "
+    "flights, airlines, airports, aircraft, delays or costs."
+)
 
 RULES = """\
 You answer questions about a database of US air travel by writing Oracle SQL.
@@ -320,6 +324,8 @@ class Agent:
             first.append("screen")
         if self.router is not None:
             graph.add_node("route", self._route)
+            graph.add_node("off_topic", self._off_topic)
+            graph.add_edge("off_topic", END)
             first.append("route")
         if not first:
             graph.add_edge(START, "call_model")
@@ -329,6 +335,8 @@ class Agent:
                 graph.add_edge(START, step)
             graph.add_edge(first, "gate")
             targets = ["call_model", "blocked"] if self.screener else ["call_model"]
+            if self.router is not None:
+                targets.append("off_topic")
             graph.add_conditional_edges("gate", self._after_screen, targets)
         graph.add_conditional_edges(
             "call_model", self._next_step, ["approve", "run_tools", "finish", "give_up"]
@@ -446,12 +454,18 @@ class Agent:
         return {"screening": screening, "checks": [*state["checks"], screening]}
 
     def _route(self, state: State) -> dict:
-        routing = self.router.choose(state["prompt"], state["choice"])
+        routing = self.router.choose(state["prompt"], state["choice"], state.get("context"))
         return {"routing": routing, "model": routing.model}
 
     def _after_screen(self, state: State) -> str:
         screening = state.get("screening")
-        return "blocked" if screening and screening.decision != "allow" else "call_model"
+        if screening and screening.decision != "allow":
+            return "blocked"
+        routing = state.get("routing")
+        return "off_topic" if routing and not routing.about_the_data else "call_model"
+
+    def _off_topic(self, state: State) -> dict:
+        return {"status": "cannot_answer", "text": OFF_TOPIC}
 
     def _after_answer(self, state: State) -> str:
         routing = state.get("routing")
