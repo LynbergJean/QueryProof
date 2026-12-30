@@ -36,6 +36,7 @@ same, so comparing modes shows what the guide is worth:
 
 import time
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, TypedDict
@@ -504,15 +505,20 @@ class Agent:
             return "finish"
         if state["tool_rounds"] >= MAX_TURNS:
             return "give_up"
-        if not state["auto_run"] and self._to_approve(calls):
+        if not state["auto_run"] and self._to_approve(calls, state["results"]):
             return "approve"
         return "run_tools"
 
-    def _to_approve(self, calls: list[ToolCall]) -> list[ToolCall]:
+    def _to_approve(self, calls: list[ToolCall], ran: Collection[str]) -> list[ToolCall]:
         """The queries a person should see: those the guard would let run. A query it
-        refuses goes straight back to the model with the reason, without asking anyone."""
+        refuses goes straight back to the model with the reason, without asking anyone.
+        A query that already ran in this question was approved once, so it runs again
+        without asking twice."""
+        approved = {_same(sql) for sql in ran}
         approvable = []
         for call in _queries(calls):
+            if _same(call.input["query"]) in approved:
+                continue
             try:
                 self.database.check_query(call.input["query"])
             except UnsafeQuery:
@@ -521,7 +527,7 @@ class Agent:
         return approvable
 
     def _approve(self, state: State) -> dict:
-        calls = self._to_approve(state["reply"].calls)
+        calls = self._to_approve(state["reply"].calls, state["results"])
         decisions = interrupt({"queries": [call.input["query"] for call in calls]})
         update = {"decisions": dict(zip((call.id for call in calls), decisions))}
         notes = [decision.note for decision in decisions if decision.action == "revise"]
@@ -641,6 +647,11 @@ def _queries(calls: list[ToolCall]) -> list[ToolCall]:
     return [
         call for call in calls if call.name == "run_sql" and isinstance(call.input.get("query"), str)
     ]
+
+
+def _same(sql: str) -> str:
+    """A query written the same way apart from spacing and a final semicolon."""
+    return " ".join(sql.split()).rstrip(";").strip()
 
 
 def _with_context(question: str, context: str | None) -> str:
