@@ -1,0 +1,15 @@
+.env
+.venv
+.git
+**/__pycache__
+**/node_modules
+frontend/dist
+data/raw
+evals/runs
+.pytest_cache
+.ruff_cache
+research_notes
+reports
+INTERVIEW_NOTES.md
+QUERYPROOF_PAGE.md
+PORTFOLIO_PAGE_PROMPT.md

@@ -1120,6 +1120,59 @@ four fake users: one with only `flights`, one with only `airlines`, a fares anal
 **`.github/actions/database/action.yml`** starts Oracle and loads the data on GitHub's
 machines. Both workflows below use it.
 
+## Deploying
+
+QueryProof runs on one AWS EC2 server (a `t4g.medium`: 2 ARM cores, 4 GB of memory and 2 GB
+of swap) with the same Docker containers as a laptop, plus Caddy in front.
+
+- Your choice: one server, not managed services. Managed Oracle (RDS) costs hundreds of
+  dollars a month for licensing, and a portfolio app has a handful of visitors. One server
+  costs about $30 a month, and stopping it between job applications costs only the disk.
+- Your choice: an ARM server, because the Oracle Free image runs on ARM and ARM servers cost
+  less for the same memory.
+
+**`Dockerfile`** builds the backend into a container. It copies only what the API needs at
+runtime (`queryproof/`, `semantic/`, `backend/`), installs the locked dependencies with uv,
+and runs as an ordinary user, not root.
+- Look at: the two `uv sync` lines. The dependencies are installed before the code is
+  copied, so changing the code doesn't reinstall every package.
+
+**`.dockerignore`** keeps secrets (`.env`), the virtual environment, the downloaded data,
+the frontend build and private notes out of the images.
+
+**`deploy/web.Dockerfile`** builds the React app with Node, then copies the finished files
+into a small Caddy image. Node isn't in the final image.
+
+**`deploy/Caddyfile`** sets up *Caddy*, the web server in front of everything.
+- Look at: `{$SITE_ADDRESS}`. Caddy gets an HTTPS certificate for that address from Let's
+  Encrypt by itself, and renews it.
+- Look at: `handle_path /api/*`. Requests to `/api/...` go to the backend with `/api`
+  removed, exactly as the Vite dev server does, so the frontend code is the same in both.
+- Look at: `try_files {path} /index.html`. Any other path gets the app, so a refreshed
+  page or a shared link still opens.
+- Look at: `header`. Browsers are told to use HTTPS only and not to guess file types, and
+  the server doesn't announce what software it runs.
+
+**`deploy/compose.yml`** runs the whole app on the server: Oracle, MongoDB, the backend
+and Caddy.
+- Look at: `restart: unless-stopped`. When the server starts again after being stopped,
+  every container comes back by itself.
+- Look at: `ports`. Only Caddy is open to the internet (80 and 443). Oracle listens only on
+  the server itself, for the data-loading scripts, and MongoDB and the backend aren't
+  published at all; they talk to each other inside Docker's own network.
+- Look at: `--wiredTigerCacheSizeGB 0.25`. MongoDB would take half the memory for its
+  cache by default. A small cache leaves room for Oracle on a 4 GB server.
+- Look at: `environment` under `backend`. The same settings file as on a laptop, with the
+  database addresses changed to the containers' names.
+
+**`deploy/make_env.py`** writes the server's settings file from `.env.example`, with new
+random passwords and secrets made on the server itself, so they never pass through a laptop
+or a chat. It refuses to replace a settings file that's already there, and it leaves the
+Gemini key empty for the owner to fill in.
+
+**`deploy/setup-server.sh`** runs once when the server is first created (*user data*). It
+adds 2 GB of swap, installs Docker and git, and installs uv.
+
 **`.github/workflows/tests.yml`** runs the quick tests on GitHub's machines. This is
 called *continuous integration*. It runs once for each pull request, and again when a
 change lands on `main`. It has two *jobs*, which run at the same time on separate
