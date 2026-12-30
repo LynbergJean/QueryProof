@@ -840,6 +840,11 @@ a tool, gets the result, and decides what to do next.
   (`about_the_data`), the agent answers `cannot_answer` with `OFF_TOPIC` and no model
   writes any SQL. The rules alone weren't enough: a cheap model refused "what's the best
   car ever" once, and then wrote a query for the same question the second time.
+- Look at: "a question about the earlier chat" in `RULES`. "Explain the SQL you just ran"
+  is about the data, so the AI answers it from the chat. If it needs no new query,
+  `_final_answer` accepts `answered` with no SQL, but only when there is an earlier chat
+  to answer from. Without one, an answer with no query is still not trusted. Before
+  this, the AI refused that question as off-topic.
 - Look at: `checks`. A note in `revise` is text from the person that reaches the AI, so
   it goes through the safety check like a question. A blocked note ends the question as
   `blocked`. Each check is paid for.
