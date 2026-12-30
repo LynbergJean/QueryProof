@@ -72,6 +72,15 @@ async def test_a_first_question_starts_a_named_chat(api, user, model, helper):
     assert chat["tokens"] == 220
 
 
+async def test_a_reopened_chat_shows_the_whole_answer(api, user, model):
+    model.replies += [run_sql(COUNT), final()]
+    body = await ask(api, user[1], "How many flights were there?")
+    chat = (await api.get(f"/sessions/{body['session_id']}", headers=user[1])).json()
+    saved = chat["turns"][0]
+    for field in ("table", "queries", "seconds", "level", "retried_from"):
+        assert saved[field] == body[field]
+
+
 async def test_a_later_question_gets_the_chat_as_context(api, user, model):
     model.replies += [run_sql(COUNT), final(), run_sql(COUNT), final()]
     first = await ask(api, user[1], "How many flights were there?")
