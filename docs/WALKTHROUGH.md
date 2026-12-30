@@ -98,6 +98,12 @@ saved in `data/seed/`. You don't need to run it either.
   few functions the SQL parser doesn't recognize.
 - Look at: `_real_tables`. Someone could hide a secret table behind a `WITH` name.
   This function checks names in order to stop that.
+- Look at: "reads no column". A query made only of fixed text or numbers, like
+  `SELECT 'cannot_answer' AS status, '...' AS answer FROM airlines`, reads nothing, so it
+  is refused. A cheap model asked "what stock will go up" wrote that query, and it passed
+  because it named a real table. A fixed value is fine when a column decides whether it
+  comes back (one golden query returns `'late aircraft'` only if a `HAVING` on the delay
+  columns holds), and `COUNT(1)` passes because an aggregate counts rows.
 - Interview answer: "Never trust model output. Check it like user input, and make
   sure the database would refuse it anyway." Having two locks is called *defense in
   depth*.
@@ -827,6 +833,13 @@ a tool, gets the result, and decides what to do next.
   `SELECT 'cannot_answer' AS status FROM DUAL`, and the person was asked to approve each.
 - Look at: `RULES`. Two lines came from that same bug: never put the answer inside a query,
   and finish with `cannot_answer` at once when the request isn't about the data.
+- Look at: `_same`. A query that already ran in this question was approved once, so the
+  same query again (apart from spacing) runs without asking. A cheap model once asked for
+  the exact query the person had just approved, twice over.
+- Look at: `off_topic`. When the router says a question is not about the data at all
+  (`about_the_data`), the agent answers `cannot_answer` with `OFF_TOPIC` and no model
+  writes any SQL. The rules alone weren't enough: a cheap model refused "what's the best
+  car ever" once, and then wrote a query for the same question the second time.
 - Look at: `checks`. A note in `revise` is text from the person that reaches the AI, so
   it goes through the safety check like a question. A blocked note ends the question as
   `blocked`. Each check is paid for.
@@ -960,7 +973,13 @@ how hard the SQL will be. Each of the five levels goes to a different model:
 - Look at: `ROUTE_RULES`. When the judge is torn between two levels it picks the higher
   one, because a too-weak model costs a failed answer, and a too-strong one only a few cents.
 - Look at: `choose`. `auto` asks the judge. A model the user picked is passed straight
-  on, without asking.
+  on, without asking. The judge sees the earlier chat too, so a short follow-up like "and
+  in August?" is judged with what it follows.
+- Look at: `about_the_data`. The judge also says whether the question is about the data
+  at all. It costs almost nothing more: the router already reads every question. If the judge
+  fails, the question goes through, so a broken router never refuses a real question.
+  A question the user sends to a model they picked skips the judge, so only the guard and
+  the rules stop it.
 - Look at: `FALLBACK`. If the router fails twice, the question goes to the standard
   model, the one the evals have checked. Routing fails *safe*: a wrong guess costs a
   little money, never a missing answer.
