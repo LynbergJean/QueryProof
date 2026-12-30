@@ -7,10 +7,11 @@ type Props = {
   pending: string[]
   busy: boolean
   onDecide: (decisions: Decision[]) => void
+  done?: Decision[]
 }
 
-export function ApprovalCard({ pending, busy, onDecide }: Props) {
-  const [decided, setDecided] = useState<(Decision | null)[]>(() => pending.map(() => null))
+export function ApprovalCard({ pending, busy, onDecide, done }: Props) {
+  const [decided, setDecided] = useState<(Decision | null)[]>(() => done ?? pending.map(() => null))
 
   function choose(index: number, decision: Decision) {
     const next = decided.map((old, at) => (at === index ? decision : old))
@@ -71,7 +72,9 @@ function QueryToApprove({
         <pre>
           <Sql code={decision.action === 'edit' ? decision.sql : sql} />
         </pre>
-        {decision.action === 'revise' && <p className="approve-note">“{decision.note}”</p>}
+        {decision.action === 'revise' && decision.note && (
+          <p className="approve-note">“{decision.note}”</p>
+        )}
       </div>
     )
   }

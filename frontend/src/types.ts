@@ -53,6 +53,7 @@ export type QueryStep = {
   problem: Problem | null
   error: string | null
   approval: 'run' | 'edit' | 'revise' | null
+  note: string | null
 }
 
 export type Status =
