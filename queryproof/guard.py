@@ -95,6 +95,11 @@ def check(sql: str, tables: Collection[str]) -> CheckedQuery:
     used = _real_tables(tree, allowed_tables)
     if not used:
         raise UnsafeQuery("The query must read at least one of the project's tables.")
+    if not any(part.find(exp.Column, exp.Star, exp.AggFunc) for part in tree.selects):
+        raise UnsafeQuery(
+            "The query only selects fixed values. Select columns from the tables, and put "
+            "your answer in the final reply, never inside a query."
+        )
     return CheckedQuery(sql, frozenset(used))
 
 
