@@ -212,13 +212,15 @@ async def reply(
     )
     await log_issues(db, user_id, answer)
     session_id = session.id if session else None
-    if session_id is not None and answer.status != "needs_approval":
+    if session_id is not None:
         turn = SessionTurn(
             question=answer.question,
             answer=answer.text,
             sql=answer.sql if answer.status == "answered" else None,
             status=answer.status,
             model=used,
+            thread_id=answer.thread_id,
+            pending=answer.pending if answer.status == "needs_approval" else [],
         )
         tokens = sum(vars(answer.usage).values())
         await sessions.add_turn(db, session_id, turn, tokens, datetime.now(UTC))

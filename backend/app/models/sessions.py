@@ -13,6 +13,8 @@ class SessionTurn(BaseModel):
     sql: str | None = None
     status: str
     model: str | None = None
+    thread_id: str | None = None
+    pending: list[str] = []
     at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
