@@ -928,28 +928,6 @@ pre {
   color: var(--faint);
 }
 
-.failed-queries {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.failed-query {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: var(--danger-bg);
-  font-size: 14px;
-}
-
-.failed-query > div {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .badge {
   display: inline-flex;
   align-items: center;
@@ -979,9 +957,77 @@ pre {
   color: var(--ink);
 }
 
-.failed-sql {
+.steps .sql-toggle {
+  padding: 0;
+}
+
+.steps.open .sql-toggle svg {
+  transform: none;
+}
+
+.step-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.step-failed {
+  border-color: transparent;
+  background: var(--danger-bg);
+}
+
+.step-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.step-number {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--active);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.step-sql {
   white-space: pre-wrap;
-  opacity: 0.85;
+  font-size: 13px;
+}
+
+.step-more {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--soft);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.step-more:hover {
+  color: var(--ink);
+}
+
+.step .result {
+  align-self: stretch;
 }
 
 /* Approval */

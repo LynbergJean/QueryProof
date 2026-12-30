@@ -16,7 +16,15 @@ const NOTICES: Partial<Record<Status, string>> = {
   cannot_answer: "The data can't answer this",
 }
 
+const DECIDED = {
+  run: 'You approved it',
+  edit: 'Your query',
+  revise: 'You sent it back to the AI',
+}
+
 const SHOWN_ROWS = 50
+const SNIPPET_LINES = 4
+const SNIPPET_CHARS = 240
 
 export type Shown = Pick<QueryAnswer, 'status' | 'answer' | 'sql' | 'model'> &
   Partial<Pick<QueryAnswer, 'table' | 'level' | 'retried_from' | 'queries'>> & {
@@ -33,7 +41,8 @@ export function AnswerView({
   approved?: boolean
 }) {
   const notice = NOTICES[answer.status]
-  const failed = (answer.queries ?? []).filter((step) => !step.ok && step.approval !== 'revise')
+  const steps = answer.queries ?? []
+  const showSteps = steps.length > 1 || steps.some((step) => !step.ok)
   return (
     <div className="assistant">
       <span className={`assistant-mark ${mark ? '' : 'hidden'}`}>
@@ -46,7 +55,7 @@ export function AnswerView({
         {answer.sql && (
           <SqlBlock sql={answer.sql} label={approved ? 'SQL you approved' : 'SQL'} startOpen={!approved} />
         )}
-        {failed.length > 0 && <FailedQueries steps={failed} />}
+        {showSteps && <Steps steps={steps} />}
         <div className="answer-foot">
           <CopyButton text={answer.answer} label="Copy answer" />
           <Details answer={answer} />
@@ -112,7 +121,7 @@ function heading(column: string) {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-export function ResultTable({ table }: { table: QueryTable }) {
+export function ResultTable({ table, preview = false }: { table: QueryTable; preview?: boolean }) {
   const rows = table.rows.slice(0, SHOWN_ROWS)
   const more = table.rows.length - rows.length
   return (
@@ -142,34 +151,74 @@ export function ResultTable({ table }: { table: QueryTable }) {
         </table>
       </div>
       <p className="result-note">
-        {table.rows.length.toLocaleString()} {table.rows.length === 1 ? 'row' : 'rows'}
-        {more > 0 && `, first ${SHOWN_ROWS} shown`}
-        {table.truncated && ', cut off at the row limit'}
+        {preview ? (
+          table.truncated ? `First ${rows.length} rows` : `${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`
+        ) : (
+          <>
+            {table.rows.length.toLocaleString()} {table.rows.length === 1 ? 'row' : 'rows'}
+            {more > 0 && `, first ${SHOWN_ROWS} shown`}
+            {table.truncated && ', cut off at the row limit'}
+          </>
+        )}
       </p>
     </div>
   )
 }
 
-function FailedQueries({ steps }: { steps: QueryStep[] }) {
+function Steps({ steps }: { steps: QueryStep[] }) {
+  const [open, setOpen] = useState(true)
   return (
-    <div className="failed-queries">
-      {steps.map((step, index) => (
-        <div key={index} className="failed-query">
-          <div>
-            <span className={`badge badge-${step.problem ?? 'bad_query'}`}>
-              {PROBLEMS[step.problem ?? 'bad_query']}
-            </span>
-            <span className="failed-by">
-              {step.approval === 'edit' ? 'Your query' : 'The AI’s query'}
-            </span>
-          </div>
-          <p className="failed-error">{step.error}</p>
-          <pre className="failed-sql">
-            <Sql code={step.sql} />
-          </pre>
-        </div>
-      ))}
+    <div className={`steps ${open ? 'open' : ''}`}>
+      <button className="sql-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <ChevronIcon size={14} /> How it got the answer: {steps.length}{' '}
+        {steps.length === 1 ? 'query' : 'queries'}
+      </button>
+      {open && (
+        <ol className="step-list">
+          {steps.map((step, index) => (
+            <Step key={index} step={step} number={index + 1} />
+          ))}
+        </ol>
+      )}
     </div>
+  )
+}
+
+function snippet(sql: string) {
+  const short = sql.split('\n').slice(0, SNIPPET_LINES).join('\n').slice(0, SNIPPET_CHARS)
+  return short.length < sql.length ? `${short.trimEnd()} …` : sql
+}
+
+function Step({ step, number }: { step: QueryStep; number: number }) {
+  const [whole, setWhole] = useState(false)
+  const sql = step.sql.trim()
+  const cut = snippet(sql)
+  const sentBack = step.approval === 'revise'
+  const failed = !step.ok && !sentBack
+  const who = step.approval ? DECIDED[step.approval] : 'The AI ran it'
+  return (
+    <li className={`step ${failed ? 'step-failed' : ''}`}>
+      <div className="step-head">
+        <span className="step-number">{number}</span>
+        <span className="failed-by">{who}</span>
+        {failed && (
+          <span className={`badge badge-${step.problem ?? 'bad_query'}`}>
+            {PROBLEMS[step.problem ?? 'bad_query']}
+          </span>
+        )}
+      </div>
+      {failed && step.error && <p className="failed-error">{step.error}</p>}
+      {sentBack && step.note && <p className="approve-note">“{step.note}”</p>}
+      <pre className="step-sql">
+        <Sql code={whole ? sql : cut} />
+      </pre>
+      {cut !== sql && (
+        <button className="step-more" onClick={() => setWhole(!whole)}>
+          {whole ? 'Show less' : 'Show the whole query'}
+        </button>
+      )}
+      {step.preview && <ResultTable table={step.preview} preview />}
+    </li>
   )
 }
 

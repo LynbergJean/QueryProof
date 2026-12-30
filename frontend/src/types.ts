@@ -48,6 +48,7 @@ export type Problem = 'permission' | 'not_allowed' | 'bad_query'
 
 export type QueryStep = {
   sql: string
+  preview: QueryTable | null
   proposed: string | null
   ok: boolean
   problem: Problem | null
