@@ -1284,6 +1284,10 @@ question box in the middle and a few example questions under it.
 - Look at: `items`. The conversation is a list of questions, answers, approval cards and
   notes. A chat opened from the sidebar is loaded from `GET /sessions/{id}`, with its
   tables and details, and a question still waiting comes back as its approval card.
+  Queries you already decided come back as `decided` cards (`decisionOf` reads your
+  decision from each saved query), so a reopened chat shows the same steps as before.
+- Look at: `working`. While you wait, the page says what is happening: "Thinking" for a
+  new question, and that the approved query is running after you approve one.
 - Look at: `received`. A first answer brings a new chat's id; the page moves to that
   chat's address and refreshes the sidebar.
 - Look at: `failed`. `401` signs out, `429` says how many seconds to wait, and a `403`
