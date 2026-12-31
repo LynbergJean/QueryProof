@@ -17,6 +17,7 @@ from app.core.settings import settings
 from app.dependencies import (
     CheckedQuestion,
     CurrentUser,
+    check_daily_limit,
     check_not_restricted,
     check_query_limit,
 )
@@ -302,7 +303,11 @@ async def reply(
 @router.post(
     "",
     response_model=QueryAnswer,
-    dependencies=[Depends(check_not_restricted), Depends(check_query_limit)],
+    dependencies=[
+        Depends(check_not_restricted),
+        Depends(check_query_limit),
+        Depends(check_daily_limit),
+    ],
 )
 async def ask(
     question: CheckedQuestion,

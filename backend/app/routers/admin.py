@@ -3,8 +3,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pymongo.asynchronous.database import AsyncDatabase
-from queryproof.semantic import Guide
 
+from app.core.tables import KNOWN_TABLES
 from app.db.mongo_db import get_db
 from app.dependencies import AdminUser, get_admin
 from app.models.appeals import Appeal, AppealDecision
@@ -25,8 +25,6 @@ from app.repositories import (
 )
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(get_admin)])
-
-KNOWN_TABLES = frozenset(table.upper() for table in Guide("all").tables)
 
 
 async def find_user(db: AsyncDatabase, user_id: str) -> UserInDB:

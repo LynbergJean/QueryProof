@@ -5,12 +5,13 @@ from fastapi.security import OAuth2PasswordRequestForm
 from pymongo.asynchronous.database import AsyncDatabase
 
 from app.core.security import create_access_token, hash_password, verify_password
+from app.core.tables import KNOWN_TABLES
 from app.db.mongo_db import get_db
 from app.dependencies import CurrentUser
 from app.models.audit import AuditAction, AuditEvent
 from app.models.tokens import Token
 from app.models.users import UserCreate, UserPublic
-from app.repositories import audit, users
+from app.repositories import audit, permissions, users
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -30,6 +31,7 @@ async def register(
         )
     except users.EmailTaken:
         raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists.")
+    await permissions.set_tables(db, user.id, sorted(KNOWN_TABLES))
     ip = request.client.host if request.client else None
     await audit.record(db, AuditEvent(action=AuditAction.REGISTER, user_id=user.id, ip=ip))
     return user

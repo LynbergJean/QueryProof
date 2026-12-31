@@ -111,8 +111,19 @@ async def ask(api, headers, question="How many flights were there?"):
     )
 
 
-async def test_a_user_with_no_tables_is_refused_before_the_ai_runs(api, make_user, script):
+async def test_a_new_user_can_ask_right_away(api, make_user, script):
     _, headers = await make_user("user@example.com")
+    script.append(final())
+    response = await ask(api, headers)
+    assert response.status_code == 200
+    assert response.json()["status"] == "answered"
+
+
+async def test_a_user_with_no_tables_is_refused_before_the_ai_runs(
+    api, make_user, give_tables, script
+):
+    user_id, headers = await make_user("user@example.com")
+    await give_tables(user_id, [])
     response = await ask(api, headers)
     assert response.status_code == 403
     assert response.json() == {"detail": "You can't query any tables yet. Ask an admin for access."}
@@ -265,6 +276,34 @@ async def test_too_many_questions_are_refused_before_the_ai_runs(
     assert response.json() == {"detail": f"Too many questions. Try again in {wait} seconds."}
     event = await db.audit_logs.find_one({"action": "rate_limited"})
     assert str(event["user_id"]) == user_id and event["detail"] == {"wait_seconds": str(wait)}
+
+
+async def test_the_daily_limit_is_refused_with_a_clear_message(
+    api, db, make_user, script, monkeypatch
+):
+    monkeypatch.setattr(settings, "DAILY_QUESTION_LIMIT", 2)
+    user_id, headers = await make_user("user@example.com")
+    for _ in range(2):
+        script.append(final())
+        assert (await ask(api, headers)).status_code == 200
+    response = await ask(api, headers)
+    assert response.status_code == 429
+    assert 86000 < int(response.headers["Retry-After"]) <= 86400
+    assert response.json() == {
+        "detail": "You've used your 2 questions for today. You can ask more in about 24 hours."
+    }
+    assert await db.daily_questions.count_documents({}) == 2
+    event = await db.audit_logs.find_one({"action": "rate_limited"})
+    assert str(event["user_id"]) == user_id and event["detail"]["limit"] == "daily"
+
+
+async def test_questions_from_a_day_ago_do_not_count(api, db, make_user, script, monkeypatch):
+    monkeypatch.setattr(settings, "DAILY_QUESTION_LIMIT", 1)
+    user_id, headers = await make_user("user@example.com")
+    old = datetime.now(UTC) - timedelta(hours=24, seconds=1)
+    await db.daily_questions.insert_one({"user_id": ObjectId(user_id), "at": old, "expires_at": old})
+    script.append(final())
+    assert (await ask(api, headers)).status_code == 200
 
 
 async def test_refused_questions_do_not_count(api, db, make_user, give_tables, script):

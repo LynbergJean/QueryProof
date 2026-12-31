@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     QUERY_LIMIT: int
     QUERY_LIMIT_SECONDS: int
     QUERY_MIN_GAP_SECONDS: int
+    DAILY_QUESTION_LIMIT: int
     PAUSE_MINUTES: int
     BAN_AFTER_BLOCKS: int
     BAN_WINDOW_HOURS: int

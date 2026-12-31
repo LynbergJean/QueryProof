@@ -25,8 +25,16 @@ async def test_a_user_sees_only_their_tables_and_the_links_between_them(api, mak
     assert {"name": "origin", "type": "VARCHAR2(3)", "nullable": False} in flights["columns"]
 
 
-async def test_a_new_user_sees_an_empty_map(api, make_user):
+async def test_a_new_user_sees_the_whole_map(api, make_user):
     _, headers = await make_user("user@example.com")
+    body = (await api.get("/schema/map", headers=headers)).json()
+    assert len(body["tables"]) == 21 and len(body["links"]) == 26
+
+
+async def test_a_user_with_no_tables_sees_an_empty_map(api, make_user):
+    _, admin = await make_user("admin@example.com", is_admin=True)
+    user_id, headers = await make_user("user@example.com")
+    await give(api, admin, user_id, [])
     assert (await api.get("/schema/map", headers=headers)).json() == {"tables": [], "links": []}
 
 

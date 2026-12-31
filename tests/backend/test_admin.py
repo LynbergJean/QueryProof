@@ -1,6 +1,8 @@
 import pytest
 from bson import ObjectId
 
+from app.core.tables import KNOWN_TABLES
+
 pytestmark = [pytest.mark.mongo, pytest.mark.anyio]
 
 
@@ -18,12 +20,14 @@ def tables_url(user_id):
     return f"/admin/users/{user_id}/tables"
 
 
-async def test_a_new_user_has_no_tables(api, admin, user):
+async def test_a_new_user_has_every_table_and_is_not_an_admin(api, admin, user):
     _, admin_headers = admin
-    user_id, _ = user
+    user_id, headers = user
     response = await api.get(tables_url(user_id), headers=admin_headers)
     assert response.status_code == 200
-    assert response.json() == {"tables": [], "user_id": user_id}
+    assert response.json() == {"tables": sorted(KNOWN_TABLES), "user_id": user_id}
+    assert (await api.get("/auth/me", headers=headers)).json()["is_admin"] is False
+    assert (await api.get(tables_url(user_id), headers=headers)).status_code == 403
 
 
 async def test_admin_sets_tables_cleaned_and_logged(api, db, admin, user):
@@ -55,7 +59,7 @@ async def test_setting_tables_again_replaces_them(api, db, admin, user):
     assert (await api.get(tables_url(user_id), headers=admin_headers)).json()["tables"] == [
         "AIRLINES"
     ]
-    assert await db.permissions.count_documents({}) == 1
+    assert await db.permissions.count_documents({"user_id": ObjectId(user_id)}) == 1
 
 
 async def test_unknown_tables_are_refused(api, admin, user):

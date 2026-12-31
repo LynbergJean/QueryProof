@@ -92,6 +92,41 @@ async def check_query_limit(
     )
 
 
+def about(seconds: int) -> str:
+    if seconds < 3600:
+        minutes = math.ceil(seconds / 60)
+        return f"{minutes} minute{'s' if minutes > 1 else ''}"
+    hours = math.ceil(seconds / 3600)
+    return f"{hours} hour{'s' if hours > 1 else ''}"
+
+
+async def check_daily_limit(
+    user: CurrentUser,
+    request: Request,
+    db: Annotated[AsyncDatabase, Depends(get_db)],
+) -> None:
+    limit = settings.DAILY_QUESTION_LIMIT
+    wait = await query_turns.take_daily_question(db, user.id, limit, datetime.now(UTC))
+    if wait is None:
+        return
+    seconds = max(math.ceil(wait), 1)
+    await audit.record(
+        db,
+        AuditEvent(
+            action=AuditAction.RATE_LIMITED,
+            user_id=user.id,
+            ip=request.client.host if request.client else None,
+            detail={"wait_seconds": str(seconds), "limit": "daily"},
+        ),
+    )
+    raise HTTPException(
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        f"You've used your {limit} questions for today. "
+        f"You can ask more in about {about(seconds)}.",
+        headers={"Retry-After": str(seconds)},
+    )
+
+
 async def checked_question(
     query: QueryRequest,
     user: CurrentUser,

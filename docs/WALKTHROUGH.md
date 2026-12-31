@@ -171,6 +171,9 @@ missing. Oracle is not in this file:
 - Look at: `QUERY_MIN_GAP_SECONDS`. The shortest time allowed between two questions from
   one user: 2 seconds. No person reads an answer and types a new question that fast, so
   it's a sign of a script.
+- Look at: `DAILY_QUESTION_LIMIT`. How many questions one user may ask in 24 hours: 50 in
+  `.env.example`. It is far more than someone trying the app needs, and it stops one
+  account from running up the AI bill.
 - Look at: `PAUSE_MINUTES`, `BAN_AFTER_BLOCKS` and `BAN_WINDOW_HOURS`. The rules for
   pauses and bans: a `timeout` from the safety check pauses the account for 15 minutes,
   and 3 blocked messages within 24 hours ban it.
@@ -329,6 +332,9 @@ Python with no web code, so it's easy to test by itself.
 - Your choice: there's no list of banned words. A word list blocks innocent questions
   and misses anything reworded. Deciding what a question *means* is the guard model's job.
 
+**`backend/app/core/tables.py`** lists every table in the guide. New accounts get all of
+them, and an admin can only grant names on this list.
+
 **`backend/app/core/security.py`** hashes passwords and makes and checks tokens.
 - Look at: `PasswordHash.recommended()`. It hashes with *argon2*, which is slow on
   purpose, so someone who steals the database can't try billions of passwords a second.
@@ -370,8 +376,8 @@ collection, like a `UserRepository` in Spring.
 
 **`backend/app/repositories/permissions.py`** is the only code that reads or writes the
 `permissions` collection: one document for each user, holding their tables.
-- Look at: `tables_for`. A user with no document gets an empty list, so a new account can
-  see no tables until an admin gives it some.
+- Look at: `tables_for`. A user with no document gets an empty list, so someone with no
+  recorded access can read nothing.
 - Look at: `set_tables`. `upsert=True` makes the document the first time and replaces the
   list after that, so a user never has two lists.
 
@@ -413,7 +419,8 @@ collection.
   record goes when the saved state does.
 
 **`backend/app/repositories/query_turns.py`** counts each user's questions, for the rate
-limit. Every question adds one document to `query_turns`.
+limit and the daily limit. Every question adds one document to `query_turns` and one to
+`daily_questions`, and `take_place` counts either one.
 - Look at: `take_turn`. It adds this question first, then counts the user's questions
   in the last `QUERY_LIMIT_SECONDS`. This is a *sliding window*: the window moves with
   the clock, so a user can't send 5 just before a fixed boundary and 5 just after it.
@@ -441,6 +448,8 @@ Register:
   place the real password is read.
 - Look at: `except users.EmailTaken`. A second account with the same email gets
   `409 Conflict`.
+- Look at: `permissions.set_tables`. A new account gets every table, so a visitor can ask a
+  question right after signing up. It is not an admin. An admin can still take tables away.
 - Look at: `audit.record`. Every new account leaves a `register` record with the
   caller's IP address.
 - `response_model=UserPublic` decides what the reply holds, so the password hash is never
@@ -487,6 +496,8 @@ filter, but for that one route.
 - Look at: `check_query_limit`. It applies the rate limit. Over the limit, the user gets
   `429 Too Many Requests`, with a `Retry-After` header saying how many seconds to wait, and
   the refusal is logged as `rate_limited`. Those logs are what a ban rule will count later.
+- Look at: `check_daily_limit`. It applies `DAILY_QUESTION_LIMIT` to new questions.
+  Approving a query doesn't use one up. The `429` says how long until the next question.
 - Look at: `checked_question`. It runs the input checks. A refused question gets `422`
   with the reason and is logged as `input_rejected`. Otherwise the route gets the cleaned
   question. `CheckedQuestion` is the type and the dependency in one name, like `CurrentUser`.
@@ -538,7 +549,7 @@ first, open one, rename it (with the input checks) and delete it. Another user's
 - Look at: `FULL_MAP`. The saved map is read once, when the app starts. It never changes
   while the app runs, and users can't change it.
 - Look at: `map_for`. An admin gets all 21 tables. Anyone else gets only their own, and
-  links only where both ends are theirs. A new user gets an empty map.
+  links only where both ends are theirs. A user with no tables gets an empty map.
 - Look at: `POST /schema/feedback`. A user can say a part of the map looks wrong. It must
   be a table, and column, on their own map, or they get `404`, so feedback can't be used
   to find out which tables exist. It's saved for an admin to review and logged as
@@ -708,14 +719,14 @@ accepted, including ones on two lines or in Spanish.
 only once, someone not restricted can't, hidden characters are refused, accepting lifts
 the ban, rejecting keeps it, an appeal is decided once, and only admins decide.
 
-**`tests/backend/test_admin.py`** checks the table permissions: a new user has none,
+**`tests/backend/test_admin.py`** checks the table permissions: a new user has every one,
 names are cleaned, setting again replaces the list, unknown or blank names are refused,
 an unknown user is `404`, a regular user gets `403`, and no token gets `401`. It also
 checks bans by an admin: the user can't ask questions but can still sign in, lifting it
 works once, the history keeps it, only admins can ban, and an admin can't ban themselves.
 
 **`tests/backend/test_map_api.py`** checks the map's API. A user sees only their
-tables and the links between them, a new user sees an empty map, an admin sees all 21
+tables and the links between them, a new user sees all 21, a user with no tables sees an empty map, an admin sees all 21
 tables and 26 links, and the map needs a sign-in. Feedback is saved and shown to admins,
 must name a table and column on the user's own map, and only admins can read it.
 
