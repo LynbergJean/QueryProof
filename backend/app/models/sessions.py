@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 from pydantic import AliasChoices, BaseModel, Field
 
+from app.models.queries import QueryStep, QueryTable
 from app.models.users import ObjectIdStr
 
 MAX_TITLE_LENGTH = 60
@@ -13,6 +14,13 @@ class SessionTurn(BaseModel):
     sql: str | None = None
     status: str
     model: str | None = None
+    thread_id: str | None = None
+    pending: list[str] = []
+    table: QueryTable | None = None
+    queries: list[QueryStep] = []
+    seconds: float | None = None
+    level: str | None = None
+    retried_from: str | None = None
     at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 

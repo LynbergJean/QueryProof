@@ -139,7 +139,8 @@ async def test_an_answer_comes_back_with_its_table(api, db, make_user, give_tabl
         "pending": [],
         "queries": [
             {"sql": COUNT, "proposed": None, "ok": True, "problem": None, "error": None,
-             "approval": None}
+             "approval": None, "note": None,
+             "preview": {"columns": ["TOTAL"], "rows": [[42]], "truncated": False}}
         ],
         "session_title": "How many flights were there?",
         "carried_over": False,
@@ -520,3 +521,13 @@ async def test_a_failed_answer_is_retried_and_the_retry_is_logged(
     assert body["retried_from"] == TIERS["simple"]
     event = await db.audit_logs.find_one({"action": "query"})
     assert event["detail"]["retried_from"] == TIERS["simple"]
+
+
+def test_a_preview_keeps_only_the_first_rows():
+    from app.routers.queries import PREVIEW_ROWS, preview
+
+    many = Result(["N"], [(n,) for n in range(PREVIEW_ROWS + 3)], False, 0.0)
+    shown = preview(many)
+    assert shown.rows == [[n] for n in range(PREVIEW_ROWS)] and shown.truncated
+    assert not preview(Result(["N"], [(1,)], False, 0.0)).truncated
+    assert preview(None) is None

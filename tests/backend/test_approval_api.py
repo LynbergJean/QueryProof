@@ -101,6 +101,8 @@ async def test_asking_for_a_change_waits_again(api, user, model):
     assert body["thread_id"] == waiting["thread_id"]
     done = await decide(api, user[1], waiting["thread_id"], {"action": "run"})
     assert done.json()["status"] == "answered"
+    asked = done.json()["queries"][0]
+    assert asked["approval"] == "revise" and asked["note"] == "Only cancelled ones."
 
 
 async def test_someone_elses_question_cannot_be_decided(api, make_user, give_tables, user, model):

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from pymongo.asynchronous.database import AsyncDatabase
 from queryproof.agent import Answer, Decision, Step
+from queryproof.database import Result
 from queryproof.routing import AUTO, TIERS
 from queryproof.screening import Screening
 from queryproof.sessions import Turn, context, fallback_title, plain_summary
@@ -139,6 +140,7 @@ async def log_issues(db: AsyncDatabase, user_id: str, answer: Answer) -> None:
 
 
 CONTEXT_STATUSES = ("answered", "needs_clarification", "cannot_answer")
+PREVIEW_ROWS = 5
 
 
 def turns_of(session: Session | None) -> list[Turn]:
@@ -188,6 +190,17 @@ async def new_session(
     return await sessions.create(db, Session(user_id=user_id, title=title))
 
 
+def preview(result: Result | None) -> QueryTable | None:
+    """The first few rows of a query's result, to show how the answer was reached."""
+    if result is None:
+        return None
+    return QueryTable(
+        columns=result.columns,
+        rows=[list(row) for row in result.rows[:PREVIEW_ROWS]],
+        truncated=len(result.rows) > PREVIEW_ROWS or result.truncated,
+    )
+
+
 async def reply(
     db: AsyncDatabase,
     user_id: str,
@@ -212,13 +225,41 @@ async def reply(
     )
     await log_issues(db, user_id, answer)
     session_id = session.id if session else None
-    if session_id is not None and answer.status != "needs_approval":
+    table = None
+    if answer.result is not None:
+        table = QueryTable(
+            columns=answer.result.columns,
+            rows=[list(row) for row in answer.result.rows],
+            truncated=answer.result.truncated,
+        )
+    queries = [
+        QueryStep(
+            sql=step.input["query"],
+            preview=preview(answer.results.get(step.input["query"])) if step.ok else None,
+            proposed=step.input.get("proposed"),
+            ok=step.ok,
+            problem=step.problem,
+            error=step.error,
+            approval=step.approval,
+            note=step.note,
+        )
+        for step in answer.steps
+        if step.tool == "run_sql" and isinstance(step.input.get("query"), str)
+    ]
+    if session_id is not None:
         turn = SessionTurn(
             question=answer.question,
             answer=answer.text,
             sql=answer.sql if answer.status == "answered" else None,
             status=answer.status,
             model=used,
+            thread_id=answer.thread_id,
+            pending=answer.pending if answer.status == "needs_approval" else [],
+            table=table,
+            queries=queries,
+            seconds=round(answer.seconds, 1),
+            level=answer.routing.difficulty if answer.routing else None,
+            retried_from=retried_from,
         )
         tokens = sum(vars(answer.usage).values())
         await sessions.add_turn(db, session_id, turn, tokens, datetime.now(UTC))
@@ -240,25 +281,6 @@ async def reply(
     )
     if restriction is not None:
         answer.text = f"{answer.text} {moderation.refusal(restriction)[0]}".strip()
-    table = None
-    if answer.result is not None:
-        table = QueryTable(
-            columns=answer.result.columns,
-            rows=[list(row) for row in answer.result.rows],
-            truncated=answer.result.truncated,
-        )
-    queries = [
-        QueryStep(
-            sql=step.input["query"],
-            proposed=step.input.get("proposed"),
-            ok=step.ok,
-            problem=step.problem,
-            error=step.error,
-            approval=step.approval,
-        )
-        for step in answer.steps
-        if step.tool == "run_sql" and isinstance(step.input.get("query"), str)
-    ]
     return QueryAnswer(
         status=answer.status,
         answer=answer.text,

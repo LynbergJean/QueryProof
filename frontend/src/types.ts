@@ -48,11 +48,13 @@ export type Problem = 'permission' | 'not_allowed' | 'bad_query'
 
 export type QueryStep = {
   sql: string
+  preview: QueryTable | null
   proposed: string | null
   ok: boolean
   problem: Problem | null
   error: string | null
   approval: 'run' | 'edit' | 'revise' | null
+  note: string | null
 }
 
 export type Status =
@@ -99,6 +101,13 @@ export type SessionTurn = {
   sql: string | null
   status: Status
   model: string | null
+  thread_id: string | null
+  pending: string[]
+  table: QueryTable | null
+  queries: QueryStep[]
+  seconds: number | null
+  level: string | null
+  retried_from: string | null
   at: string
 }
 

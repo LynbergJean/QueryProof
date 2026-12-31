@@ -72,6 +72,15 @@ async def test_a_first_question_starts_a_named_chat(api, user, model, helper):
     assert chat["tokens"] == 220
 
 
+async def test_a_reopened_chat_shows_the_whole_answer(api, user, model):
+    model.replies += [run_sql(COUNT), final()]
+    body = await ask(api, user[1], "How many flights were there?")
+    chat = (await api.get(f"/sessions/{body['session_id']}", headers=user[1])).json()
+    saved = chat["turns"][0]
+    for field in ("table", "queries", "seconds", "level", "retried_from"):
+        assert saved[field] == body[field]
+
+
 async def test_a_later_question_gets_the_chat_as_context(api, user, model):
     model.replies += [run_sql(COUNT), final(), run_sql(COUNT), final()]
     first = await ask(api, user[1], "How many flights were there?")
@@ -103,7 +112,9 @@ async def test_an_approved_question_lands_in_its_chat(api, user, model):
     waiting = await ask(api, user[1], "And in August?", first["session_id"], auto_run=False)
     assert waiting["status"] == "needs_approval"
     chat = (await api.get(f"/sessions/{first['session_id']}", headers=user[1])).json()
-    assert len(chat["turns"]) == 1
+    saved = chat["turns"][1]
+    assert saved["question"] == "And in August?" and saved["status"] == "needs_approval"
+    assert saved["thread_id"] == waiting["thread_id"] and saved["pending"] == waiting["pending"]
     decided = await api.post(
         f"/queries/{waiting['thread_id']}/decisions",
         json={"decisions": [{"action": "run"}]},
@@ -114,6 +125,7 @@ async def test_an_approved_question_lands_in_its_chat(api, user, model):
     assert [turn["question"] for turn in chat["turns"]] == [
         "How many flights were there?", "And in August?"
     ]
+    assert chat["turns"][1]["status"] == "answered" and chat["turns"][1]["pending"] == []
 
 
 async def test_another_users_chat_is_not_found(api, make_user, give_tables, user, model):

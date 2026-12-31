@@ -8,12 +8,13 @@ import { ModelMenu } from './ModelMenu'
 import { Restricted } from './Restricted'
 import { go } from './route'
 import { ThemeSwitch } from './ThemeSwitch'
-import type { AppealStatus, Decision, ModelOption, QueryAnswer, User } from './types'
+import type { AppealStatus, Decision, ModelOption, QueryAnswer, QueryStep, User } from './types'
 
 type Item =
   | { id: number; kind: 'question'; text: string }
   | { id: number; kind: 'answer'; answer: Shown }
-  | { id: number; kind: 'approval'; answer: QueryAnswer; decided: boolean }
+  | { id: number; kind: 'approval'; threadId: string; pending: string[]; decided: boolean }
+  | { id: number; kind: 'decided'; sql: string; decision: Decision }
   | { id: number; kind: 'note'; text: string; error?: boolean }
 
 const SUGGESTIONS = [
@@ -30,8 +31,17 @@ const NEAR_BOTTOM = 160
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never
 type NewItem = WithoutId<Item>
 
+function decisionOf(step: QueryStep): Decision | null {
+  if (step.approval === 'run') return { action: 'run' }
+  if (step.approval === 'edit') return { action: 'edit', sql: step.sql }
+  if (step.approval === 'revise') return { action: 'revise', note: step.note ?? '' }
+  return null
+}
+
 let nextId = 1
 const item = (fields: NewItem): Item => ({ id: nextId++, ...fields }) as Item
+const waiting = (threadId: string, pending: string[]) =>
+  item({ kind: 'approval', threadId, pending, decided: false })
 
 function greeting(user: User | null) {
   const hour = new Date().getHours()
@@ -52,6 +62,7 @@ type Props = {
 export function ChatPage({ token, chatId, user, onStarted, onChatsChanged, onSignOut }: Props) {
   const [items, setItems] = useState<Item[]>([])
   const [busy, setBusy] = useState(false)
+  const [working, setWorking] = useState('Thinking')
   const [loading, setLoading] = useState(chatId !== null)
   const [models, setModels] = useState<ModelOption[]>([])
   const [model, setModel] = useState(() => localStorage.getItem(MODEL_KEY) ?? 'auto')
@@ -99,7 +110,16 @@ export function ChatPage({ token, chatId, user, onStarted, onChatsChanged, onSig
         }
         for (const turn of session.turns) {
           loaded.push(item({ kind: 'question', text: turn.question }))
-          loaded.push(item({ kind: 'answer', answer: turn }))
+          for (const step of turn.queries) {
+            const decision = decisionOf(step)
+            const sql = step.proposed ?? step.sql
+            if (decision) loaded.push(item({ kind: 'decided', sql, decision }))
+          }
+          loaded.push(
+            turn.status === 'needs_approval' && turn.thread_id
+              ? waiting(turn.thread_id, turn.pending)
+              : item({ kind: 'answer', answer: turn }),
+          )
         }
         setItems(loaded)
       })
@@ -132,8 +152,8 @@ export function ChatPage({ token, chatId, user, onStarted, onChatsChanged, onSig
         next.push(item({ kind: 'note', text: 'This chat was full, so it carries on in a new one.' }))
       }
       next.push(
-        answer.status === 'needs_approval'
-          ? item({ kind: 'approval', answer, decided: false })
+        answer.status === 'needs_approval' && answer.thread_id
+          ? waiting(answer.thread_id, answer.pending)
           : item({ kind: 'answer', answer }),
       )
       return next
@@ -149,6 +169,7 @@ export function ChatPage({ token, chatId, user, onStarted, onChatsChanged, onSig
   async function send(question: string) {
     setItems((old) => [...old, item({ kind: 'question', text: question })])
     setAtBottom(true)
+    setWorking('Thinking')
     setBusy(true)
     try {
       received(
@@ -165,9 +186,11 @@ export function ChatPage({ token, chatId, user, onStarted, onChatsChanged, onSig
     setItems((old) =>
       old.map((entry) => (entry.id === approval.id ? { ...approval, decided: true } : entry)),
     )
+    const running = decisions.some((decision) => decision.action !== 'revise')
+    setWorking(running ? 'Running the approved query. The answer is on its way' : 'Sending your note to the AI')
     setBusy(true)
     try {
-      received(await decide(token, approval.answer.thread_id!, decisions))
+      received(await decide(token, approval.threadId, decisions))
     } catch (error) {
       await failed(error)
     } finally {
@@ -255,9 +278,24 @@ export function ChatPage({ token, chatId, user, onStarted, onChatsChanged, onSig
                 )
               }
               if (entry.kind === 'answer') {
-                const approved = items[index - 1]?.kind === 'approval'
+                const approved =
+                  items[index - 1]?.kind === 'approval' ||
+                  items[index - 1]?.kind === 'decided' ||
+                  (entry.answer.queries ?? []).some((step) => step.approval === 'run' || step.approval === 'edit')
                 return (
                   <AnswerView key={entry.id} answer={entry.answer} mark={mark} approved={approved} />
+                )
+              }
+              if (entry.kind === 'decided') {
+                return (
+                  <div key={entry.id} className="assistant">
+                    <span className={`assistant-mark ${mark ? '' : 'hidden'}`}>
+                      <Logo size={24} />
+                    </span>
+                    <div className="assistant-body">
+                      <ApprovalCard pending={[entry.sql]} done={[entry.decision]} busy onDecide={() => {}} />
+                    </div>
+                  </div>
                 )
               }
               if (entry.kind === 'approval') {
@@ -268,7 +306,7 @@ export function ChatPage({ token, chatId, user, onStarted, onChatsChanged, onSig
                     </span>
                     <div className="assistant-body">
                       <ApprovalCard
-                        pending={entry.answer.pending}
+                        pending={entry.pending}
                         busy={busy || entry.decided}
                         onDecide={(decisions) => decideFor(entry, decisions)}
                       />
@@ -291,7 +329,7 @@ export function ChatPage({ token, chatId, user, onStarted, onChatsChanged, onSig
                 <span className="assistant-mark">
                   <Logo size={24} />
                 </span>
-                <span className="thinking-text">Thinking</span>
+                <span className="thinking-text">{working}</span>
               </div>
             )}
           </div>

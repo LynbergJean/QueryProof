@@ -245,9 +245,15 @@ address, and when.
   `ignore` it. Nothing becomes an eval without a person deciding, because an unchecked
   case can teach the AI the wrong answer.
 
-**`backend/app/models/sessions.py`** describes a chat: its title, its `turns` (each
-question, answer, SQL, status and model), the `tokens` it has used, and `carried_from`
-and `carried_to`, which link a chat to the one it carried on from or into.
+**`backend/app/models/sessions.py`** describes a chat: its title, its `turns`, the
+`tokens` it has used, and `carried_from` and `carried_to`, which link a chat to the one it
+carried on from or into.
+- Look at: `SessionTurn`. It keeps everything the page showed: the question, the answer,
+  the SQL, the result table, each query the AI tried, the model, the level and the time.
+  A reopened chat looks the same as when it was asked.
+- Look at: `thread_id` and `pending`. A question waiting for approval is saved straight
+  away, with the queries waiting to be checked, so reopening the chat shows the approval
+  card again.
 
 **`backend/app/models/appeals.py`** describes an appeal: what a paused or banned user
 writes to ask for the restriction to be lifted, and the admin's decision.
@@ -375,7 +381,12 @@ gives the open ones to an admin, newest first.
 **`backend/app/repositories/sessions.py`** saves chats in `sessions`. Every lookup
 includes the user's id, so a chat is only ever found by its owner.
 - Look at: `add_turn`. It adds the turn and its tokens and moves `updated_at` in one
-  update, so the chat list stays in order.
+  update, so the chat list stays in order. A turn with a `thread_id` already in the chat
+  replaces it instead: that is a waiting question getting its answer, so the question
+  appears once.
+- Look at: `model_dump(mode="json")` for the table. A cell can hold a value MongoDB can't
+  store, such as an Oracle interval (a Python `timedelta`), so the rows are saved the way
+  the API sends them.
 
 **`backend/app/repositories/appeals.py`** reads and writes the `appeals` collection.
 - Look at: the unique index on `restriction_id` (in `mongo_db.py`). One appeal for each
@@ -561,11 +572,14 @@ question and gets an answer.
 - Look at: `session_id` in `QueryRequest`. Without one, the question starts a new chat,
   named once it's answered (a blocked question is never sent to the namer). With one,
   `session_for` checks it is this user's chat, and `turns_of` gives its real replies as
-  context. A question that waits for approval remembers its chat in `query_threads`, so
-  the turn lands in the right chat when it's finally answered.
+  context. A question that waits for approval is saved in its chat at once and remembers
+  the chat in `query_threads`, so its answer replaces the waiting turn when it comes.
+  Waiting turns are not given to the AI as context.
 - Look at: `SESSION_TOKEN_LIMIT`. When a chat has used this many tokens, the next
   question starts a new chat that carries a summary of the old one (`carried_over` in
   the answer). The context stays small, so each question stays cheap.
+- Look at: `preview`. Each query that ran comes back with its first `PREVIEW_ROWS` rows,
+  so the page can show what every step found. Only a few rows, so a chat stays small.
 - Look at: `issues_in` and `log_issues`. Every failed, edited or revised query is saved
   for review. A question that waits is answered over several requests and its steps
   pile up, so `steps_logged` in `query_threads` remembers how many were saved already,
@@ -1358,7 +1372,17 @@ question box in the middle and a few example questions under it.
 - Look at: `atBottom`. The page follows new messages only while you're at the bottom. If
   you scroll up to read, it stays put, and a round arrow button takes you back down.
 - Look at: `items`. The conversation is a list of questions, answers, approval cards and
-  notes. A chat opened from the sidebar is loaded from `GET /sessions/{id}`.
+  notes. A chat opened from the sidebar is loaded from `GET /sessions/{id}`, with its
+  tables and details, and a question still waiting comes back as its approval card.
+  Queries you already decided come back as `decided` cards (`decisionOf` reads your
+  decision from each saved query), so a reopened chat shows the same steps as before.
+- Look at: `Steps` in `Answer.tsx`. Every query the AI ran for an answer is listed in
+  order: who ran it (the AI, you approved it, your own query, or sent back), the SQL cut to
+  a few lines (`snippet`, with "Show the whole query"), and the first rows it returned. A
+  failed query shows its reason in the same list. You can follow how the AI got to its
+  answer, not only the last query.
+- Look at: `working`. While you wait, the page says what is happening: "Thinking" for a
+  new question, and that the approved query is running after you approve one.
 - Look at: `received`. A first answer brings a new chat's id; the page moves to that
   chat's address and refreshes the sidebar.
 - Look at: `failed`. `401` signs out, `429` says how many seconds to wait, and a `403`
