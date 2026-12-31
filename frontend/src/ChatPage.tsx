@@ -83,7 +83,7 @@ export function ChatPage({ token, chatId, user, onStarted, onChatsChanged, onSig
       const text =
         problem.status === 403
           ? 'Your account can’t read any tables yet. An admin needs to give you access, then ask again.'
-          : problem.status === 429 && problem.retryAfter
+          : problem.status === 429 && problem.retryAfter && problem.retryAfter <= 60
           ? `You’re asking too fast. Try again in ${problem.retryAfter} seconds.`
           : problem.status === 502
             ? 'The AI didn’t answer. Send the question again in a moment.'
