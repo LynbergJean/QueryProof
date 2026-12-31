@@ -36,6 +36,7 @@ same, so comparing modes shows what the guide is worth:
 
 import time
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, TypedDict
@@ -64,6 +65,10 @@ ROWS_SHOWN = 50
 
 BLOCKED = "The safety check blocked this message. Ask a question about the air travel data."
 WITHHELD = "The answer was withheld because it repeated the system's own instructions."
+OFF_TOPIC = (
+    "This isn't a question about the US air travel data, so I can't answer it. Ask about "
+    "flights, airlines, airports, aircraft, delays or costs."
+)
 
 RULES = """\
 You answer questions about a database of US air travel by writing Oracle SQL.
@@ -73,7 +78,9 @@ rows. Every number in your answer must come from a query result, not from memory
 If a query fails, read the error and fix the query. Run only queries that read data
 the answer needs: never put your answer, a status or a message inside a query.
 If the request is not a question about this data, finish with cannot_answer at once,
-without running any query.
+without running any query. A question about the earlier chat, such as what a query
+did or how an answer was worked out, is about this data: answer it from the earlier
+chat, and if it needs no new query, finish with answered and leave sql null.
 
 Finish with one of these statuses:
 - answered: you ran a query that answers the question. Put that query in sql,
@@ -319,6 +326,8 @@ class Agent:
             first.append("screen")
         if self.router is not None:
             graph.add_node("route", self._route)
+            graph.add_node("off_topic", self._off_topic)
+            graph.add_edge("off_topic", END)
             first.append("route")
         if not first:
             graph.add_edge(START, "call_model")
@@ -328,6 +337,8 @@ class Agent:
                 graph.add_edge(START, step)
             graph.add_edge(first, "gate")
             targets = ["call_model", "blocked"] if self.screener else ["call_model"]
+            if self.router is not None:
+                targets.append("off_topic")
             graph.add_conditional_edges("gate", self._after_screen, targets)
         graph.add_conditional_edges(
             "call_model", self._next_step, ["approve", "run_tools", "finish", "give_up"]
@@ -445,12 +456,18 @@ class Agent:
         return {"screening": screening, "checks": [*state["checks"], screening]}
 
     def _route(self, state: State) -> dict:
-        routing = self.router.choose(state["prompt"], state["choice"])
+        routing = self.router.choose(state["prompt"], state["choice"], state.get("context"))
         return {"routing": routing, "model": routing.model}
 
     def _after_screen(self, state: State) -> str:
         screening = state.get("screening")
-        return "blocked" if screening and screening.decision != "allow" else "call_model"
+        if screening and screening.decision != "allow":
+            return "blocked"
+        routing = state.get("routing")
+        return "off_topic" if routing and not routing.about_the_data else "call_model"
+
+    def _off_topic(self, state: State) -> dict:
+        return {"status": "cannot_answer", "text": OFF_TOPIC}
 
     def _after_answer(self, state: State) -> str:
         routing = state.get("routing")
@@ -504,15 +521,20 @@ class Agent:
             return "finish"
         if state["tool_rounds"] >= MAX_TURNS:
             return "give_up"
-        if not state["auto_run"] and self._to_approve(calls):
+        if not state["auto_run"] and self._to_approve(calls, state["results"]):
             return "approve"
         return "run_tools"
 
-    def _to_approve(self, calls: list[ToolCall]) -> list[ToolCall]:
+    def _to_approve(self, calls: list[ToolCall], ran: Collection[str]) -> list[ToolCall]:
         """The queries a person should see: those the guard would let run. A query it
-        refuses goes straight back to the model with the reason, without asking anyone."""
+        refuses goes straight back to the model with the reason, without asking anyone.
+        A query that already ran in this question was approved once, so it runs again
+        without asking twice."""
+        approved = {_same(sql) for sql in ran}
         approvable = []
         for call in _queries(calls):
+            if _same(call.input["query"]) in approved:
+                continue
             try:
                 self.database.check_query(call.input["query"])
             except UnsafeQuery:
@@ -521,7 +543,7 @@ class Agent:
         return approvable
 
     def _approve(self, state: State) -> dict:
-        calls = self._to_approve(state["reply"].calls)
+        calls = self._to_approve(state["reply"].calls, state["results"])
         decisions = interrupt({"queries": [call.input["query"] for call in calls]})
         update = {"decisions": dict(zip((call.id for call in calls), decisions))}
         notes = [decision.note for decision in decisions if decision.action == "revise"]
@@ -599,6 +621,8 @@ class Agent:
         text, sql = reply.final["answer"], reply.final["sql"]
         if reply.final["status"] != "answered":
             return {"status": reply.final["status"], "text": text, "sql": sql}
+        if sql is None and state.get("context"):
+            return {"status": "answered", "text": text, "sql": None}
         sql = state["replaced"].get(sql, sql)
         if not state["auto_run"] and sql not in state["results"]:
             return {"text": "The final query was never approved, so it did not run.", "sql": sql}
@@ -641,6 +665,11 @@ def _queries(calls: list[ToolCall]) -> list[ToolCall]:
     return [
         call for call in calls if call.name == "run_sql" and isinstance(call.input.get("query"), str)
     ]
+
+
+def _same(sql: str) -> str:
+    """A query written the same way apart from spacing and a final semicolon."""
+    return " ".join(sql.split()).rstrip(";").strip()
 
 
 def _with_context(question: str, context: str | None) -> str:

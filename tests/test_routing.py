@@ -32,8 +32,9 @@ class FakeJudge:
         return reply
 
 
-def judged(difficulty="hard", confidence=0.7):
-    final = {"reasoning": "Joins four tables.", "difficulty": difficulty, "confidence": confidence}
+def judged(difficulty="hard", confidence=0.7, about_the_data=True):
+    final = {"reasoning": "Joins four tables.", "difficulty": difficulty, "confidence": confidence,
+             "about_the_data": about_the_data}
     return Reply(final=final, usage=Usage(10, 0, 0, 5))
 
 
@@ -46,6 +47,16 @@ def test_a_judgement_picks_its_level(difficulty):
     routing = router(judged(difficulty)).choose("Which route lost the most money?")
     assert routing.model == TIERS[difficulty] and routing.difficulty == difficulty
     assert routing.confidence == 0.7 and not routing.failed
+
+
+def test_the_router_says_when_a_question_is_not_about_the_data():
+    assert router(judged()).choose("How many flights?").about_the_data
+    routing = router(judged("simple", about_the_data=False)).choose("What's the best car?")
+    assert not routing.about_the_data and routing.difficulty == "simple"
+
+
+def test_a_failed_judgement_still_lets_the_question_through():
+    assert router(TimeoutError(), ConnectionError()).choose("q").about_the_data
 
 
 def test_the_levels_go_from_cheapest_to_most_capable():

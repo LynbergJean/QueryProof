@@ -197,6 +197,22 @@ def test_only_the_queries_the_guard_allows_wait_for_approval():
     assert refused.input == {"query": "delete from flights"} and refused.approval is None
 
 
+def test_a_query_that_already_ran_is_not_asked_about_again():
+    again = f"  {COUNT};"
+    agent, _, database = approving(call(COUNT), call(again), final())
+    waiting = agent.ask(QUESTION, auto_run=False)
+    answer = agent.resume(waiting.thread_id, [Decision("run")])
+    assert answer.status == "answered" and answer.pending == []
+    assert database.ran == [COUNT, again]
+
+
+def test_a_new_query_after_an_approved_one_is_still_asked_about():
+    agent, _, _ = approving(call(COUNT), call(MINE), final(sql=MINE))
+    waiting = agent.ask(QUESTION, auto_run=False)
+    again = agent.resume(waiting.thread_id, [Decision("run")])
+    assert again.status == "needs_approval" and again.pending == [MINE]
+
+
 def test_the_rules_say_never_to_hide_an_answer_in_a_query():
     from queryproof.agent import RULES
 
