@@ -115,8 +115,8 @@ npm run dev                                 # open http://localhost:5173
 If port 8000 is taken, start the backend on another port and run the frontend with
 `API_URL=http://127.0.0.1:<port> npm run dev`.
 
-A new account has no tables. Grant them as an admin with
-`PUT /admin/users/{id}/tables`. The first admin is made in the database, by setting
+A new account can query every table and ask up to `DAILY_QUESTION_LIMIT` questions in 24
+hours. An admin can change its tables with `PUT /admin/users/{id}/tables`. The first admin is made in the database, by setting
 `is_admin` to `true` on the user in the `users` collection.
 
 To browse the tables in SQL Developer, create a connection with host `localhost`, port
